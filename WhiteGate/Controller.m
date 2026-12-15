@@ -32,8 +32,9 @@ static long long Num(id v)
   return [Words num:v];
 }
 
-/* The programs of the record, newest first: each with what it is and the
- * places it connected to. */
+/* The programs of the record, newest first: each with what it is, the
+ * places it connected to and who ran it (uids). One program, whoever ran
+ * it. */
 static NSArray *Programs(NSArray *log)
 {
   NSMutableDictionary *by = [NSMutableDictionary dictionary];
@@ -41,17 +42,29 @@ static NSArray *Programs(NSArray *log)
   for (NSDictionary *e in log) {
     if (![e isKindOfClass:[NSDictionary class]] || !Str(e[@"app"]))
       continue;
-    NSString *key = [NSString stringWithFormat:@"%@|%@", e[@"app"], e[@"uid"] ?: @"-"];
+    NSString *key = e[@"app"];
     NSMutableDictionary *p = by[key];
     if (!p) {
       p = [e mutableCopy];
       p[@"key"] = key;
       p[@"entries"] = [NSMutableArray array];
+      p[@"uids"] = [NSMutableArray array];
       p[@"last"] = @0;
       by[key] = p;
       [order addObject:p];
     }
     [p[@"entries"] addObject:e];
+    NSMutableArray *uids = [NSMutableArray arrayWithObjects:e[@"uid"], nil];
+    if ([e[@"uids"] isKindOfClass:[NSArray class]])
+      [uids addObjectsFromArray:e[@"uids"]];
+    for (id u in uids) {
+      if ([u isKindOfClass:[NSNumber class]] && ![p[@"uids"] containsObject:u])
+        [p[@"uids"] addObject:u];
+    }
+    /* What it is, as its newest record says: older ones keep what the
+     * version that wrote them thought. */
+    if (Num(e[@"last"]) > Num(p[@"last"]) && Str(e[@"kind"]))
+      p[@"kind"] = e[@"kind"];
     if (Num(e[@"last"]) > Num(p[@"last"]))
       p[@"last"] = e[@"last"];
   }
@@ -59,8 +72,10 @@ static NSArray *Programs(NSArray *log)
     long long x = Num(a[@"last"]), y = Num(b[@"last"]);
     return x > y ? NSOrderedAscending : x < y ? NSOrderedDescending : NSOrderedSame;
   };
-  for (NSMutableDictionary *p in order)
+  for (NSMutableDictionary *p in order) {
     p[@"entries"] = [p[@"entries"] sortedArrayUsingComparator:newest];
+    p[@"uids"] = [p[@"uids"] sortedArrayUsingSelector:@selector(compare:)];
+  }
   return [order sortedArrayUsingComparator:newest];
 }
 
@@ -195,7 +210,7 @@ static NSArray *Programs(NSArray *log)
   [title setStringValue:[Words name:p]];
   [exe setStringValue:Str(p[@"exe"]) ?: Str(p[@"app"]) ?: @""];
   [runs setStringValue:[NSString stringWithFormat:@"%@: %@", _(@"Runs as"),
-                                                  [Words runsAs:p[@"uid"]]]];
+                                                  [Words runsAsOf:p]]];
   [about setString:NoteText(_notes[Str(p[@"app"]) ?: @""])
                           ?: _(@"No explanation yet: Ask an AI... finds out what it is, and WhiteGate remembers the answer.")];
   NSMutableArray *rows = [NSMutableArray array];

@@ -260,3 +260,9 @@
 
 /* Controller.m */
 "… and %lld more" = "…ほか %lld 件";
+
+/* Words.m */
+", " = "、";
+
+/* Controller.m */
+"Users:" = "ユーザー：";

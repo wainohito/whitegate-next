@@ -26,6 +26,11 @@
 + (NSString *)when:(long long)secs;
 /* Who runs it: the system or a person. */
 + (NSString *)runsAs:(id)uid;
+/* Who ran a program (p's uids, else its uid): for two or more users their
+ * names (root, admin), else as runsAs:. */
++ (NSString *)runsAsOf:(NSDictionary *)p;
+/* Users' names, as "root, admin". */
++ (NSString *)users:(NSArray *)uids;
 /* Who can reach a socket waiting on that address. */
 + (NSString *)reach:(NSString *)local;
 @end

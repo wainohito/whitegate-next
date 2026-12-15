@@ -345,7 +345,7 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
 - (NSString *)keyOf:(NSDictionary *)o
 {
   return [self byRemote] ? [NSString stringWithFormat:@"%@|%@", o[@"remote"] ?: @"", o[@"where"] ?: @""]
-                         : [NSString stringWithFormat:@"%@|%@", o[@"app"] ?: @"?", o[@"uid"] ?: @"-1"];
+                         : (o[@"app"] ?: @"?");
 }
 
 - (void)showMessage:(NSString *)text
@@ -515,6 +515,10 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
   long long t = [Words total:o];
   long long sc = rest ? scale : MAX(1, t);
   NSMutableArray *out = [NSMutableArray array];
+  /* A program two users ran is one row: who they were. */
+  if (!rest && !remote && [o[@"uids"] count] > 1)
+    [out addObject:@{ @"kind" : @"line", @"key" : @"users",
+                      @"text" : [NSString stringWithFormat:@"%@ %@", _(@"Users:"), [Words users:o[@"uids"]]] }];
   for (NSUInteger i = 0; i < [parts count] && i < (rest ? 30 : 8); i++) {
     NSDictionary *p = parts[i];
     NSMutableDictionary *c = [@{ @"kind" : @"part", @"o" : p, @"scale" : @(sc), @"thin" : @YES,

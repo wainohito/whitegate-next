@@ -341,3 +341,6 @@
 
 /* Ask.m */
 "%@ (the Gershwin desktop)" = "%@（Gershwin デスクトップ）";
+
+/* Words.m */
+", " = "、";

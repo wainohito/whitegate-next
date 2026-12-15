@@ -368,7 +368,13 @@ static BOOL QueryParse(id args, Query *q, BOOL series, NSString **error)
 #define WHERE                                                                                                     \
   @" WHERE s.t >= ?1 AND s.t < ?2 AND (?3 IS NULL OR a.app = ?3) AND (?4 OR a.uid = ?5)"                          \
    " AND (?6 IS NULL OR instr(?6, '|' || s.place || '|') > 0)"
-#define APP_COLUMNS @"a.app, a.uid, a.name, a.name_ja, a.kind, a.exe, a.desktop, a.icon, a.package, a.unit"
+/* A program's columns, for rows grouped by a.app: one program, whoever ran
+ * it (its user only when there was one: -1 otherwise), and what it is as
+ * its newest row says. */
+#define APP_COLUMNS                                                                                            \
+  @"a.app, CASE WHEN COUNT(DISTINCT a.uid) = 1 THEN MIN(a.uid) ELSE -1 END, MAX(a.name), MAX(a.name_ja),"   \
+   " (SELECT k.kind FROM apps k WHERE k.app = a.app ORDER BY k.last DESC LIMIT 1),"                           \
+   " MAX(a.exe), MAX(a.desktop), MAX(a.icon), MAX(a.package), MAX(a.unit)"
 #define APP_COUNT 10
 
 static sqlite3_stmt *SelectRows(Query *q, NSString *columns, NSString *rest)
@@ -423,13 +429,24 @@ static NSMutableDictionary *RemotePlist(sqlite3_stmt *st, int from)
   return o;
 }
 
+/* "0,5000" (GROUP_CONCAT) as numbers, smallest first. */
+static NSArray *UIDs(NSString *list)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSString *u in [list componentsSeparatedByString:@","]) {
+    if ([u length] && [u longLongValue] >= 0 && ![out containsObject:@([u longLongValue])])
+      [out addObject:@([u longLongValue])];
+  }
+  return [out sortedArrayUsingSelector:@selector(compare:)];
+}
+
 #define REMOTE_COLUMNS @"s.remote, s.place, MAX(s.ip), MAX(s.host), MAX(s.host_from)"
 #define SUMS @"SUM(s.rx), SUM(s.tx)"
 #define ORDER @"ORDER BY SUM(s.rx) + SUM(s.tx) DESC"
 
 /* The totals from since to until, by "app" (each with its top other ends)
  * or by "remote" (each with the programs that talked to it), most bytes
- * first. A program run by two users is two programs here. */
+ * first. A program run by two users is one program, with both in uids. */
 NSDictionary *WGTrafficTotals(NSDictionary *args, uid_t uid, BOOL admin, NSString **error)
 {
   Query *q = [Query new];
@@ -448,10 +465,11 @@ NSDictionary *WGTrafficTotals(NSDictionary *args, uid_t uid, BOOL admin, NSStrin
   int64_t rx = 0, tx = 0;
   /* The groups. */
   sqlite3_stmt *st = byApp
-    ? SelectRows(q, [NSString stringWithFormat:@"a.id, %@, %@, SUM(s.flows), COUNT(DISTINCT s.remote || '|' || s.place)",
+    ? SelectRows(q, [NSString stringWithFormat:@"a.app, %@, %@, SUM(s.flows), COUNT(DISTINCT s.remote || '|' || s.place),"
+                                                " GROUP_CONCAT(DISTINCT a.uid)",
                                                 APP_COLUMNS, SUMS],
-                 [NSString stringWithFormat:@"GROUP BY a.id %@", ORDER])
-    : SelectRows(q, [NSString stringWithFormat:@"s.remote || '|' || s.place, %@, %@, SUM(s.flows), COUNT(DISTINCT a.id)",
+                 [NSString stringWithFormat:@"GROUP BY a.app %@", ORDER])
+    : SelectRows(q, [NSString stringWithFormat:@"s.remote || '|' || s.place, %@, %@, SUM(s.flows), COUNT(DISTINCT a.app)",
                                                 REMOTE_COLUMNS, SUMS],
                  [NSString stringWithFormat:@"GROUP BY s.remote, s.place %@", ORDER]);
   const int n = byApp ? 1 + APP_COUNT : 6;
@@ -464,6 +482,8 @@ NSDictionary *WGTrafficTotals(NSDictionary *args, uid_t uid, BOOL admin, NSStrin
     o[@"tx"] = @(t);
     o[@"flows"] = @(sqlite3_column_int64(st, n + 2));
     o[byApp ? @"remote_count" : @"app_count"] = @(sqlite3_column_int64(st, n + 3));
+    if (byApp)
+      o[@"uids"] = UIDs(Col(st, n + 4));
     o[byApp ? @"remotes" : @"apps"] = [NSMutableArray array];
     o[@"ports"] = [NSMutableArray array];
     groups[Col(st, 0) ?: @""] = o;
@@ -472,10 +492,10 @@ NSDictionary *WGTrafficTotals(NSDictionary *args, uid_t uid, BOOL admin, NSStrin
   sqlite3_finalize(st);
   /* Each group's parts: its top other ends (or programs), most first. */
   st = byApp
-    ? SelectRows(q, [NSString stringWithFormat:@"a.id, %@, %@", REMOTE_COLUMNS, SUMS],
-                 @"GROUP BY a.id, s.remote, s.place ORDER BY a.id, SUM(s.rx) + SUM(s.tx) DESC")
+    ? SelectRows(q, [NSString stringWithFormat:@"a.app, %@, %@", REMOTE_COLUMNS, SUMS],
+                 @"GROUP BY a.app, s.remote, s.place ORDER BY a.app, SUM(s.rx) + SUM(s.tx) DESC")
     : SelectRows(q, [NSString stringWithFormat:@"s.remote || '|' || s.place, %@, %@", APP_COLUMNS, SUMS],
-                 @"GROUP BY s.remote, s.place, a.id ORDER BY s.remote, s.place, SUM(s.rx) + SUM(s.tx) DESC");
+                 @"GROUP BY s.remote, s.place, a.app ORDER BY s.remote, s.place, SUM(s.rx) + SUM(s.tx) DESC");
   const int m = byApp ? 6 : 1 + APP_COUNT;
   while (st && sqlite3_step(st) == SQLITE_ROW) {
     NSMutableArray *parts = groups[Col(st, 0) ?: @""][byApp ? @"remotes" : @"apps"];
@@ -490,8 +510,8 @@ NSDictionary *WGTrafficTotals(NSDictionary *args, uid_t uid, BOOL admin, NSStrin
   /* And its ports. */
   st = SelectRows(q,
                   [NSString stringWithFormat:@"%@, s.proto, s.dir, s.port, %@",
-                                             byApp ? @"a.id" : @"s.remote || '|' || s.place", SUMS],
-                  byApp ? @"GROUP BY a.id, s.proto, s.dir, s.port ORDER BY a.id, SUM(s.rx) + SUM(s.tx) DESC"
+                                             byApp ? @"a.app" : @"s.remote || '|' || s.place", SUMS],
+                  byApp ? @"GROUP BY a.app, s.proto, s.dir, s.port ORDER BY a.app, SUM(s.rx) + SUM(s.tx) DESC"
                         : @"GROUP BY s.remote, s.place, s.proto, s.dir, s.port ORDER BY s.remote, s.place, "
                            "SUM(s.rx) + SUM(s.tx) DESC");
   while (st && sqlite3_step(st) == SQLITE_ROW) {
@@ -534,8 +554,8 @@ NSDictionary *WGTrafficSeries(NSDictionary *args, uid_t uid, BOOL admin, NSStrin
   const BOOL days = q->tableStep == 86400 && step == 86400;
   const int by = [q->by isEqual:@"app"] ? 0 : [q->by isEqual:@"remote"] ? 1 : 2;
   sqlite3_stmt *st =
-    by == 0 ? SelectRows(q, [NSString stringWithFormat:@"s.t, a.id, %@, %@", APP_COLUMNS, SUMS],
-                         @"GROUP BY s.t, a.id ORDER BY s.t")
+    by == 0 ? SelectRows(q, [NSString stringWithFormat:@"s.t, a.app, %@, %@", APP_COLUMNS, SUMS],
+                         @"GROUP BY s.t, a.app ORDER BY s.t")
     : by == 1 ? SelectRows(q, [NSString stringWithFormat:@"s.t, s.remote || '|' || s.place, %@, %@", REMOTE_COLUMNS, SUMS],
                            @"GROUP BY s.t, s.remote, s.place ORDER BY s.t")
               : SelectRows(q, [NSString stringWithFormat:@"s.t, '', %@", SUMS], @"GROUP BY s.t ORDER BY s.t");

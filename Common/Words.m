@@ -1,5 +1,7 @@
 #import "Words.h"
 
+#include <pwd.h>
+
 NSColor *RxColor(void)
 {
   return [NSColor colorWithCalibratedRed:0x2a / 255.0 green:0x7a / 255.0 blue:0xf0 / 255.0 alpha:1];
@@ -254,6 +256,26 @@ static NSString *Str(id v)
   if (u < 1000)
     return [NSString stringWithFormat:@"%@ (uid %d)", _(@"the system"), u];
   return _(@"a person who logged in");
+}
+
++ (NSString *)users:(NSArray *)uids
+{
+  NSMutableArray *names = [NSMutableArray array];
+  for (id u in uids) {
+    if (![u respondsToSelector:@selector(intValue)])
+      continue;
+    struct passwd *pw = getpwuid((uid_t)[u intValue]);
+    [names addObject:pw ? [NSString stringWithUTF8String:pw->pw_name] : [NSString stringWithFormat:@"uid %d", [u intValue]]];
+  }
+  return [names componentsJoinedByString:_(@", ")];
+}
+
++ (NSString *)runsAsOf:(NSDictionary *)p
+{
+  NSArray *uids = [p[@"uids"] isKindOfClass:[NSArray class]] ? p[@"uids"] : nil;
+  if ([uids count] > 1)
+    return [self users:uids];
+  return [self runsAs:p[@"uid"] ?: [uids firstObject]];
 }
 
 + (NSString *)reach:(NSString *)local

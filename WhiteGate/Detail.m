@@ -134,7 +134,7 @@ static NSMutableArray *closed;
   NSTextField *exe = Text(NSMakeRect(74, H - 64, W - 250, 20), file ?: app);
   NSTextField *runs = Text(NSMakeRect(16, H - 92, W - 32, 20),
                            [NSString stringWithFormat:@"%@: %@", _(@"Runs as"),
-                                                      [Words runsAs:p[@"uid"]]]);
+                                                      [Words runsAsOf:p]]);
   NSString *about = NoteText(note)
                       ?: _(@"No explanation yet. Ask an AI... finds out what it is, and WhiteGate remembers the answer.");
   NSTextView *aboutText;

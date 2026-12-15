@@ -77,6 +77,18 @@ void WGStoreAdd(WGProc *p, NSString *dir, const WGTuple *t, NSString *host)
   NSMutableDictionary *r = recs[k];
   if (r) {
     r[@"ip"] = ip;
+    /* What the program is, as this version names it: a record kept from a
+     * version before says what that one thought. */
+    NSDictionary *is = [p plist];
+    for (NSString *key in @[ @"name", @"name_ja", @"desktop", @"icon", @"exe" ]) {
+      if (is[key])
+        r[key] = is[key];
+    }
+    /* An app a person ran stays one when root runs it too (sudo host); a
+     * system service by its folder is the system's whoever runs it. */
+    const BOOL systemByUser = [is[@"kind"] isEqual:@"system"] && p.uid >= 0 && p.uid < 1000;
+    if (is[@"kind"] && !(systemByUser && [r[@"kind"] isEqual:@"app"]))
+      r[@"kind"] = is[@"kind"];
   } else {
     r = [p plist];
     [r removeObjectsForKeys:@[ @"pid", @"cmdline", @"browser" ]];
@@ -89,6 +101,15 @@ void WGStoreAdd(WGProc *p, NSString *dir, const WGTuple *t, NSString *host)
   }
   r[@"count"] = @([r[@"count"] longLongValue] + 1);
   r[@"last"] = @(now);
+  /* Everyone who ran it to here (uid is the first). */
+  if (p.uid >= 0) {
+    NSMutableArray *uids = [r[@"uids"] isKindOfClass:[NSArray class]] ? [r[@"uids"] mutableCopy] : [NSMutableArray array];
+    if ([r[@"uid"] isKindOfClass:[NSNumber class]] && ![uids containsObject:r[@"uid"]])
+      [uids addObject:r[@"uid"]];
+    if (![uids containsObject:@(p.uid)])
+      [uids addObject:@(p.uid)];
+    r[@"uids"] = uids;
+  }
 }
 
 NSArray *WGStoreList(void)
