@@ -1,9 +1,10 @@
 {
   ApplicationName = "WhiteGate";
   ApplicationDescription = "Which programs use the network, and with whom";
-  ApplicationRelease = "0.4.1";
+  ApplicationRelease = "0.4.2";
   Copyright = "Copyright (c) 2026 wainohito";
   Authors = ("wainohito");
+  URL = "https://github.com/wainohito/whitegate-next";
   NSIcon = "WhiteGate.png";
   NSExecutable = "WhiteGate";
   NSPrincipalClass = "NSApplication";

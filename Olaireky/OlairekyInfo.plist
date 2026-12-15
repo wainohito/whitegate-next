@@ -1,9 +1,10 @@
 {
   ApplicationName = "Olaireky";
   ApplicationDescription = "Which app sent and received how much, and with whom";
-  ApplicationRelease = "0.4.1";
+  ApplicationRelease = "0.4.2";
   Copyright = "Copyright (c) 2026 wainohito";
   Authors = ("wainohito");
+  URL = "https://github.com/wainohito/whitegate-next";
   NSIcon = "Olaireky.png";
   NSExecutable = "Olaireky";
   NSPrincipalClass = "NSApplication";
