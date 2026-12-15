@@ -248,3 +248,15 @@
 
 /* Words.m */
 "the network of that address" = "そのアドレスのネットワークから";
+
+/* Controller.m */
+"updated every %d s" = "%d 秒ごとに更新";
+
+/* Controller.m */
+"%lld more" = "他 %lld";
+
+/* Controller.m */
+"Other (%@)" = "その他（%@ 件）";
+
+/* Controller.m */
+"… and %lld more" = "…ほか %lld 件";

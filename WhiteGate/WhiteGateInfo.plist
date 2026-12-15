@@ -2,7 +2,6 @@
   ApplicationName = "WhiteGate";
   ApplicationDescription = "Which programs use the network, and with whom";
   ApplicationRelease = "0.4.0";
-  FullVersionID = "0.4.0";
   Copyright = "Copyright (c) 2026 wainohito";
   Authors = ("wainohito");
   NSIcon = "WhiteGate.png";

@@ -24,8 +24,7 @@ static NSString *OSName(void)
   BOOL gershwin = [[NSFileManager defaultManager] fileExistsAtPath:@"/System/Library/CoreServices/Applications/Menu.app"];
   if (!gershwin)
     return os;
-  return Japanese() ? [NSString stringWithFormat:@"%@（Gershwin デスクトップ）", os]
-                    : [NSString stringWithFormat:@"%@ (the Gershwin desktop)", os];
+  return [NSString stringWithFormat:_(@"%@ (the Gershwin desktop)"), os];
 }
 
 static NSString *PlaceName(NSString *place)

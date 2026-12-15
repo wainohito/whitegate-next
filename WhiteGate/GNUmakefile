@@ -14,3 +14,4 @@ WhiteGate_INCLUDE_DIRS = -I../Common
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -Wall -Wno-unused-parameter
 
 include $(GNUSTEP_MAKEFILES)/application.make
+include ../Common/release.make

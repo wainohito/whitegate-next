@@ -338,3 +338,6 @@
 
 /* Words.m */
 "the network of that address" = "そのアドレスのネットワークから";
+
+/* Ask.m */
+"%@ (the Gershwin desktop)" = "%@（Gershwin デスクトップ）";

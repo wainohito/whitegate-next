@@ -13,3 +13,4 @@ Olaireky_INCLUDE_DIRS = -I../Common
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -Wall -Wno-unused-parameter -DOLAIREKY_VERSION=\"$(shell cat ../VERSION)\"
 
 include $(GNUSTEP_MAKEFILES)/application.make
+include ../Common/release.make

@@ -23,6 +23,16 @@ static NSTextField *Label(NSRect r, NSString *text)
   return t;
 }
 
+/* Makes a control just as wide as its words, at x, y and height h; returns
+   where it ends. */
+static CGFloat FitWidth(NSControl *c, CGFloat x, CGFloat y, CGFloat h)
+{
+  [c sizeToFit];
+  CGFloat w = ceil(NSWidth([c frame]));
+  [c setFrame:NSMakeRect(x, y, w, h)];
+  return x + w;
+}
+
 static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
 {
   NSMutableAttributedString *s = [NSMutableAttributedString new];
@@ -110,34 +120,37 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
                                          backing:NSBackingStoreBuffered
                                            defer:NO];
   [window setTitle:@"Olaireky"];
-  [window setMinSize:NSMakeSize(760, 360)];
-  [window setFrameAutosaveName:@"Olaireky"];
   NSView *cv = [window contentView];
   NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
 
-  /* The span, by app or by other end, and the totals. */
+  /* The span, by app or by other end, and the totals: each as wide as its
+     words, so that longer translations do not run into the next one. */
   CGFloat x = 10, y = H - 36;
   NSTextField *l = Label(NSMakeRect(x, y + 3, 50, 20), _(@"Period:"));
+  x = FitWidth(l, x, y + 3, 20) + 4;
   [l setAutoresizingMask:NSViewMinYMargin];
   [cv addSubview:l];
-  span = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x + 50, y, 140, 24) pullsDown:NO];
+  span = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x, y, 140, 24) pullsDown:NO];
   [span addItemsWithTitles:[self spanTitles]];
   [span selectItemAtIndex:[d objectForKey:@"span"] ? [d integerForKey:@"span"] : 1];
   [span setTarget:self];
   [span setAction:@selector(changed:)];
   [span setAutoresizingMask:NSViewMinYMargin];
   [cv addSubview:span];
-  l = Label(NSMakeRect(x + 205, y + 3, 50, 20), _(@"Show:"));
+  x += 140 + 16;
+  l = Label(NSMakeRect(x, y + 3, 50, 20), _(@"Show:"));
+  x = FitWidth(l, x, y + 3, 20) + 4;
   [l setAutoresizingMask:NSViewMinYMargin];
   [cv addSubview:l];
-  by = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x + 255, y, 120, 24) pullsDown:NO];
+  by = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x, y, 120, 24) pullsDown:NO];
   [by addItemsWithTitles:@[ _(@"By app"), _(@"By other end") ]];
   [by selectItemAtIndex:[d integerForKey:@"by"]];
   [by setTarget:self];
   [by setAction:@selector(changed:)];
   [by setAutoresizingMask:NSViewMinYMargin];
   [cv addSubview:by];
-  inside = [[NSButton alloc] initWithFrame:NSMakeRect(x + 395, y + 2, 230, 20)];
+  x += 120 + 16;
+  inside = [[NSButton alloc] initWithFrame:NSMakeRect(x, y + 2, 230, 20)];
   [inside setButtonType:NSSwitchButton];
   [inside setTitle:_(@"Inside this computer too")];
   [inside setState:[d boolForKey:@"inside"] ? NSOnState : NSOffState];
@@ -145,22 +158,31 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
   [inside setAction:@selector(changed:)];
   [inside setToolTip:_(@"Connections between programs on this computer, counted for the one that connected.")];
   [inside setAutoresizingMask:NSViewMinYMargin];
+  x = FitWidth(inside, x, y + 2, 20);
   [cv addSubview:inside];
 
   NSFont *font = [NSFont systemFontOfSize:0];
-  legend = Label(NSMakeRect(W - 370, y + 3, 120, 20), @"");
+  const CGFloat totalWidth = 200;
+  total = Label(NSMakeRect(W - 10 - totalWidth, y + 3, totalWidth, 20), @"");
+  [total setAlignment:NSRightTextAlignment];
+  [total setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
+  [cv addSubview:total];
+  legend = Label(NSMakeRect(0, y + 3, 120, 20), @"");
   NSMutableAttributedString *lg = [NSMutableAttributedString new];
   [lg appendAttributedString:[[NSAttributedString alloc] initWithString:@"■ " attributes:@{ NSFontAttributeName : font, NSForegroundColorAttributeName : RxColor() }]];
   [lg appendAttributedString:[[NSAttributedString alloc] initWithString:[_(@"received") stringByAppendingString:@"  "] attributes:@{ NSFontAttributeName : font }]];
   [lg appendAttributedString:[[NSAttributedString alloc] initWithString:@"■ " attributes:@{ NSFontAttributeName : font, NSForegroundColorAttributeName : TxColor() }]];
   [lg appendAttributedString:[[NSAttributedString alloc] initWithString:_(@"sent") attributes:@{ NSFontAttributeName : font }]];
   [legend setAttributedStringValue:lg];
+  [legend sizeToFit];
+  CGFloat legendWidth = NSWidth([legend frame]);
+  [legend setFrame:NSMakeRect(NSMinX([total frame]) - 12 - legendWidth, y + 3, legendWidth, 20)];
   [legend setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
   [cv addSubview:legend];
-  total = Label(NSMakeRect(W - 245, y + 3, 235, 20), @"");
-  [total setAlignment:NSRightTextAlignment];
-  [total setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
-  [cv addSubview:total];
+
+  /* Never so narrow that the top row overlaps. */
+  CGFloat least = MAX(760, x + 24 + legendWidth + 12 + totalWidth + 10);
+  [window setContentMinSize:NSMakeSize(least, 360)];
 
   /* The list. */
   scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(10, 30, W - 20, H - 76)];
@@ -214,10 +236,11 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
   [cv addSubview:message];
 
   /* The service, and its own load (../olaireky.md §2.5). */
-  note = Label(NSMakeRect(10, 6, W / 2 - 10, 18), @"");
+  note = Label(NSMakeRect(10, 6, W * 0.35 - 10, 18), @"");
   [note setAutoresizingMask:NSViewWidthSizable | NSViewMaxYMargin];
   [cv addSubview:note];
-  serviceLabel = Label(NSMakeRect(W / 2, 6, W / 2 - 10, 18), _(@"Reading the record..."));
+  /* Clear of the resize handle in the corner. */
+  serviceLabel = Label(NSMakeRect(W * 0.35, 6, W * 0.65 - 26, 18), _(@"Reading the record..."));
   [serviceLabel setAlignment:NSRightTextAlignment];
   [serviceLabel setAutoresizingMask:NSViewMinXMargin | NSViewMaxYMargin];
   [serviceLabel setToolTip:_(@"whitegated's own use of this computer, over the last minute")];
@@ -225,6 +248,12 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
   for (NSTextField *t in @[ note, serviceLabel ])
     [t setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
   [self updateHeadings];
+
+  /* Only now take the size the user left it at: every view above is placed
+     for W x H and follows the window from there. */
+  [window setFrameAutosaveName:@"Olaireky"];
+  if (NSWidth([[window contentView] frame]) < least)
+    [window setContentSize:NSMakeSize(least, NSHeight([[window contentView] frame]))];
 }
 
 - (void)updateHeadings
@@ -417,8 +446,7 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
     [sv appendFormat:@"  ·  %@ CPU %.1f%%  ·  %@%@", _(@"load"), [u[@"cpu"] doubleValue], _(@"memory "),
                      [Words bytes:[Words num:u[@"memory"]]]];
   [sv appendString:@"  ·  "];
-  [sv appendString:Japanese() ? [NSString stringWithFormat:@"%d 秒ごとに更新", [self every]]
-                              : [NSString stringWithFormat:@"updated every %d s", [self every]]];
+  [sv appendFormat:_(@"updated every %d s"), [self every]];
   [serviceLabel setStringValue:sv];
 }
 
@@ -436,7 +464,7 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
   long long count = o[remote ? @"app_count" : @"remote_count"] ? [Words num:o[remote ? @"app_count" : @"remote_count"]] : [raw count];
   long long more = count - ((long long)[raw count] - (long long)[parts count]) - (long long)[shown count];
   if (more > 0)
-    [shown addObject:Japanese() ? [NSString stringWithFormat:@"他 %lld", more] : [NSString stringWithFormat:@"%lld more", more]];
+    [shown addObject:[NSString stringWithFormat:_(@"%lld more"), more]];
   return [shown componentsJoinedByString:@" · "];
 }
 
@@ -447,7 +475,7 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
   NSMutableArray *points = [NSMutableArray array];
   if (rest) {
     n[@"key"] = @"|other rows|";
-    n[@"text"] = Japanese() ? [NSString stringWithFormat:@"その他（%@ 件）", o[@"count"]] : [NSString stringWithFormat:@"Other (%@)", o[@"count"]];
+    n[@"text"] = [NSString stringWithFormat:_(@"Other (%@)"), o[@"count"]];
     NSMutableArray *names = [NSMutableArray array];
     NSMutableDictionary *slots = [NSMutableDictionary dictionary];
     for (NSDictionary *r in o[@"rows"]) {
@@ -504,8 +532,7 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
   long long count = o[remote ? @"app_count" : @"remote_count"] ? [Words num:o[remote ? @"app_count" : @"remote_count"]] : [raw count];
   if (!rest && count > (long long)[raw count])
     [out addObject:@{ @"kind" : @"line", @"key" : @"more",
-                      @"text" : Japanese() ? [NSString stringWithFormat:@"…ほか %lld 件", count - (long long)[raw count]]
-                                           : [NSString stringWithFormat:@"… and %lld more", count - (long long)[raw count]] }];
+                      @"text" : [NSString stringWithFormat:_(@"… and %lld more"), count - (long long)[raw count]] }];
   /* The ports, a row each (a line across the columns would be cut off at the first). */
   NSArray *ports = o[@"ports"];
   if (!rest && [ports count]) {
