@@ -1,0 +1,5 @@
+obj/
+*.app/
+*.gsmenuextra/
+*.pkg
+.DS_Store

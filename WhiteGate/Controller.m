@@ -1,0 +1,809 @@
+/* WhiteGate's window: the apps and the system's programs that used the
+ * network, with where each connected; the connections now; and who waits
+ * for connections from outside. The tabs are those of the macOS and Linux
+ * windows. */
+#import "Controller.h"
+#import "Ask.h"
+#import "Detail.h"
+#import "ListPane.h"
+#import "Words.h"
+
+static const NSTimeInterval EVERY = 5;
+
+static NSTextField *Label(NSRect r, NSString *text)
+{
+  NSTextField *t = [[NSTextField alloc] initWithFrame:r];
+  [t setStringValue:text ?: @""];
+  [t setEditable:NO];
+  [t setSelectable:NO];
+  [t setBezeled:NO];
+  [t setDrawsBackground:NO];
+  return t;
+}
+
+static NSString *Str(id v)
+{
+  return [v isKindOfClass:[NSString class]] ? v : nil;
+}
+
+static long long Num(id v)
+{
+  return [Words num:v];
+}
+
+/* The programs of the record, newest first: each with what it is and the
+ * places it connected to. */
+static NSArray *Programs(NSArray *log)
+{
+  NSMutableDictionary *by = [NSMutableDictionary dictionary];
+  NSMutableArray *order = [NSMutableArray array];
+  for (NSDictionary *e in log) {
+    if (![e isKindOfClass:[NSDictionary class]] || !Str(e[@"app"]))
+      continue;
+    NSString *key = [NSString stringWithFormat:@"%@|%@", e[@"app"], e[@"uid"] ?: @"-"];
+    NSMutableDictionary *p = by[key];
+    if (!p) {
+      p = [e mutableCopy];
+      p[@"key"] = key;
+      p[@"entries"] = [NSMutableArray array];
+      p[@"last"] = @0;
+      by[key] = p;
+      [order addObject:p];
+    }
+    [p[@"entries"] addObject:e];
+    if (Num(e[@"last"]) > Num(p[@"last"]))
+      p[@"last"] = e[@"last"];
+  }
+  NSComparator newest = ^NSComparisonResult(id a, id b) {
+    long long x = Num(a[@"last"]), y = Num(b[@"last"]);
+    return x > y ? NSOrderedAscending : x < y ? NSOrderedDescending : NSOrderedSame;
+  };
+  for (NSMutableDictionary *p in order)
+    p[@"entries"] = [p[@"entries"] sortedArrayUsingComparator:newest];
+  return [order sortedArrayUsingComparator:newest];
+}
+
+@interface ProgramsTab : NSObject
+@property (readonly) NSView *view;
+@property (readonly) ListPane *list, *places;
+- (instancetype)initWithFrame:(NSRect)frame system:(BOOL)system;
+- (void)show:(NSArray *)programs;
+/* What an AI said of each program (app -> note), shown with it. */
+@property (nonatomic, copy) NSDictionary *notes;
+/* Told -askAI: by the Ask an AI button. */
+@property (weak) id owner;
+@end
+
+@implementation ProgramsTab {
+  BOOL system;
+  NSArray *programs;
+  NSView *detail;
+  NSImageView *icon;
+  NSTextField *title, *exe, *runs, *heading, *none;
+  NSScrollView *aboutBox;
+  NSTextView *about;
+  NSButton *ask;
+}
+
+- (instancetype)initWithFrame:(NSRect)frame system:(BOOL)sys
+{
+  if (!(self = [super init]))
+    return nil;
+  system = sys;
+  NSSplitView *split = [[NSSplitView alloc] initWithFrame:frame];
+  [split setVertical:YES];
+  [split setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+  _view = split;
+  const CGFloat W = frame.size.width, H = frame.size.height, L = 330;
+
+  _list = [[ListPane alloc] initWithFrame:NSMakeRect(0, 0, L, H)
+                                  columns:@[ @[ @"icon", @"", @22 ],
+                                             @[ @"name", sys ? _(@"Program") : _(@"App"), @190 ],
+                                             @[ @"last", _(@"Last"), @100 ] ]
+                                 autosave:sys ? @"WGSystemList" : @"WGAppList"];
+  [_list setTarget:self];
+  [_list setAction:@selector(chose:)];
+  [split addSubview:[_list view]];
+
+  detail = [[NSView alloc] initWithFrame:NSMakeRect(L + 8, 0, W - L - 8, H)];
+  [detail setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+  const CGFloat DW = W - L - 8;
+  icon = [[NSImageView alloc] initWithFrame:NSMakeRect(12, H - 62, 48, 48)];
+  [icon setImageScaling:NSImageScaleProportionallyUpOrDown];
+  [icon setAutoresizingMask:NSViewMinYMargin];
+  [detail addSubview:icon];
+  title = Label(NSMakeRect(70, H - 40, DW - 230, 26), @"");
+  [title setFont:[NSFont boldSystemFontOfSize:17]];
+  exe = Label(NSMakeRect(70, H - 62, DW - 80, 20), @"");
+  runs = Label(NSMakeRect(12, H - 92, DW - 24, 20), @"");
+  /* What an AI said of it, when the person kept the answer. */
+  NSTextView *aboutText;
+  aboutBox = AboutBox(NSMakeRect(12, H - 176, DW - 24, 80), &aboutText);
+  about = aboutText;
+  [detail addSubview:aboutBox];
+  heading = Label(NSMakeRect(12, H - 198, DW - 24, 20), _(@"Where it connected"));
+  [heading setFont:[NSFont boldSystemFontOfSize:0]];
+  ask = [[NSButton alloc] initWithFrame:NSMakeRect(DW - 150, H - 44, 140, 26)];
+  [ask setBezelStyle:NSRoundedBezelStyle];
+  [ask setTitle:_(@"Ask an AI...")];
+  [ask setTarget:self];
+  [ask setAction:@selector(askAI:)];
+  [ask setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
+  [detail addSubview:ask];
+  for (NSTextField *t in @[ title, exe, runs, heading ]) {
+    [t setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
+    [detail addSubview:t];
+  }
+  [exe setSelectable:YES];
+  _places = [[ListPane alloc] initWithFrame:NSMakeRect(12, 10, DW - 24, H - 214)
+                                    columns:@[ @[ @"icon", @"", @22 ], @[ @"place", _(@"Place"), @100 ],
+                                               @[ @"other", _(@"Other end"), @180 ],
+                                               @[ @"port", _(@"Port"), @160 ],
+                                               @[ @"count", _(@"Times"), @44 ],
+                                               @[ @"last", _(@"Last"), @96 ] ]
+                                   autosave:@"WGPlaces"];
+  [detail addSubview:[_places view]];
+  none = Label(NSMakeRect(20, H / 2 - 20, DW - 40, 40),
+               sys ? _(@"Choose a program of the system.")
+                   : _(@"Choose an app."));
+  [none setAlignment:NSCenterTextAlignment];
+  [none setTextColor:[NSColor darkGrayColor]];
+  [none setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin | NSViewMaxYMargin];
+  [detail addSubview:none];
+  [split addSubview:detail];
+  [split adjustSubviews];
+  [[_list view] setFrameSize:NSMakeSize(L, H)];
+  [detail setFrameSize:NSMakeSize(W - L - [split dividerThickness], H)];
+  [self chose:nil];
+  return self;
+}
+
+- (void)show:(NSArray *)all
+{
+  NSMutableArray *mine = [NSMutableArray array], *rows = [NSMutableArray array];
+  for (NSDictionary *p in all) {
+    BOOL app = [p[@"kind"] isEqual:@"app"];
+    if (app == system)
+      continue;
+    [mine addObject:p];
+    [rows addObject:@{ @"key" : p[@"key"], @"app" : Str(p[@"app"]) ?: @"", @"icon" : [Words programIcon:p] ?: [NSNull null],
+                       @"name" : [Words name:p], @"last" : [Words when:Num(p[@"last"])] }];
+  }
+  programs = mine;
+  [_list setRows:rows];
+  [self chose:nil];
+}
+
+- (void)chose:(id)sender
+{
+  NSString *key = [_list chosen][@"key"];
+  NSDictionary *p = nil;
+  for (NSDictionary *q in programs)
+    if ([q[@"key"] isEqual:key])
+      p = q;
+  for (NSView *v in @[ icon, title, exe, runs, aboutBox, heading, ask, [_places view] ])
+    [v setHidden:p == nil];
+  [none setHidden:p != nil];
+  if (!p) {
+    [_places setRows:@[]];
+    return;
+  }
+  NSString *file = Str(p[@"exe"]);
+  NSImage *generic = [file hasPrefix:@"/"] ? [[NSWorkspace sharedWorkspace] iconForFile:file] : nil;
+  [icon setImage:[Words programIcon:p size:48] ?: generic];
+  [title setStringValue:[Words name:p]];
+  [exe setStringValue:Str(p[@"exe"]) ?: Str(p[@"app"]) ?: @""];
+  [runs setStringValue:[NSString stringWithFormat:@"%@: %@", _(@"Runs as"),
+                                                  [Words runsAs:p[@"uid"]]]];
+  [about setString:NoteText(_notes[Str(p[@"app"]) ?: @""])
+                          ?: _(@"No explanation yet: Ask an AI... finds out what it is, and WhiteGate remembers the answer.")];
+  NSMutableArray *rows = [NSMutableArray array];
+  for (NSDictionary *e in p[@"entries"]) {
+    NSString *place = [Words placeOf:e];
+    BOOL in = [e[@"dir"] isEqual:@"in"];
+    NSString *other = [(in ? @"← " : @"→ ") stringByAppendingString:[Words other:e]];
+    [rows addObject:@{ @"key" : [NSString stringWithFormat:@"%@|%@|%@|%@", e[@"dir"], e[@"ip"], e[@"port"], e[@"proto"]],
+                       @"icon" : [Words placeIcon:place], @"place" : [Words place:place], @"other" : other,
+                       @"port" : [Words port:Num(e[@"port"]) proto:Str(e[@"proto"])],
+                       @"count" : [NSString stringWithFormat:@"%lld", Num(e[@"count"])],
+                       @"last" : [Words when:Num(e[@"last"])] }];
+  }
+  [_places setRows:rows];
+}
+
+- (void)setNotes:(NSDictionary *)n
+{
+  if ([n isEqual:_notes])
+    return;
+  _notes = [n copy];
+  [self chose:nil];
+}
+
+- (void)askAI:(id)sender
+{
+  [_owner askAI:sender];
+}
+
+- (void)showDetails:(id)sender
+{
+  [_owner showDetails:sender];
+}
+
+@end
+
+@interface Controller ()
+- (NSString *)acceptOf:(NSDictionary *)l;
+- (BOOL)alwaysOpen:(NSDictionary *)l;
+- (NSInteger)acceptIndexOf:(NSDictionary *)l;
+- (void)showInbound;
+- (void)programChosen:(id)sender;
+- (void)askAI:(id)sender;
+- (void)showDetails:(id)sender;
+@end
+
+@implementation Controller {
+  NSWindow *window;
+  NSTabView *tabs;
+  ProgramsTab *apps, *system;
+  ListPane *now, *listening, *waitsOn;
+  /* The listeners of each program (app key -> rows of waitsOn). */
+  NSDictionary *listenersOf;
+  NSTextField *status, *reachNote;
+  /* Who may connect from outside (pf): GetInbound's answer, the line above
+   * the list with its button, and the choice for the chosen program. */
+  NSDictionary *inbound;
+  NSTextField *inboundText, *said;
+  NSButton *inboundButton;
+  WGDaemon *daemon;
+  NSTimer *timer;
+  /* What whitegated last said: the record, who waits, the connections
+   * now (each kept by its program), and what an AI said of each. */
+  NSArray *lastLog, *lastListeners;
+  NSMutableDictionary *sources;
+  NSDictionary *notes;
+  /* The program whose details (or Ask an AI) are to open once the
+   * record and the listeners are in: @{ app, ask }. */
+  NSDictionary *pending;
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification *)n
+{
+  daemon = [[WGDaemon alloc] initWithClient:self];
+  [self buildMenu];
+  [self buildWindow];
+  [window makeKeyAndOrderFront:nil];
+  [self refresh:nil];
+  timer = [NSTimer scheduledTimerWithTimeInterval:EVERY target:self selector:@selector(refresh:) userInfo:nil repeats:YES];
+}
+
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app
+{
+  return YES;
+}
+
+- (void)buildMenu
+{
+  NSMenu *m = [[NSMenu alloc] initWithTitle:@"WhiteGate"];
+  NSMenu *info = [[NSMenu alloc] initWithTitle:_(@"Info")];
+  [info addItemWithTitle:_(@"Info Panel...") action:@selector(orderFrontStandardInfoPanel:) keyEquivalent:@""];
+  [[m addItemWithTitle:_(@"Info") action:NULL keyEquivalent:@""] setSubmenu:info];
+  [[m addItemWithTitle:_(@"Refresh") action:@selector(refresh:) keyEquivalent:@"r"] setTarget:self];
+  NSMenu *edit = [[NSMenu alloc] initWithTitle:_(@"Edit")];
+  [edit addItemWithTitle:_(@"Copy") action:@selector(copy:) keyEquivalent:@"c"];
+  [[m addItemWithTitle:_(@"Edit") action:NULL keyEquivalent:@""] setSubmenu:edit];
+  NSMenu *win = [[NSMenu alloc] initWithTitle:_(@"Windows")];
+  [win addItemWithTitle:_(@"Miniaturize Window") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+  [win addItemWithTitle:_(@"Close Window") action:@selector(performClose:) keyEquivalent:@"w"];
+  [[m addItemWithTitle:_(@"Windows") action:NULL keyEquivalent:@""] setSubmenu:win];
+  [m addItemWithTitle:_(@"Hide") action:@selector(hide:) keyEquivalent:@"h"];
+  [m addItemWithTitle:_(@"Quit") action:@selector(terminate:) keyEquivalent:@"q"];
+  [NSApp setMainMenu:m];
+}
+
+- (void)buildWindow
+{
+  const CGFloat W = 960, H = 600;
+  window = [[NSWindow alloc] initWithContentRect:NSMakeRect(120, 140, W, H)
+                                       styleMask:NSTitledWindowMask | NSClosableWindowMask |
+                                                 NSMiniaturizableWindowMask | NSResizableWindowMask
+                                         backing:NSBackingStoreBuffered
+                                           defer:NO];
+  [window setTitle:@"WhiteGate"];
+  [window setMinSize:NSMakeSize(760, 420)];
+  NSView *cv = [window contentView];
+
+  tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(8, 28, W - 16, H - 34)];
+  [tabs setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+  [tabs setDelegate:self];
+  NSRect r = [tabs contentRect];
+  r.origin = NSZeroPoint;
+  r = NSInsetRect(r, 6, 6);
+
+  apps = [[ProgramsTab alloc] initWithFrame:r system:NO];
+  system = [[ProgramsTab alloc] initWithFrame:r system:YES];
+  now = [[ListPane alloc] initWithFrame:r
+                                columns:@[ @[ @"icon", @"", @22 ], @[ @"name", _(@"Program"), @200 ],
+                                           @[ @"place", _(@"Place"), @110 ],
+                                           @[ @"other", _(@"Other end"), @260 ],
+                                           @[ @"port", _(@"Port"), @190 ],
+                                           @[ @"local", _(@"This end"), @150 ] ]
+                               autosave:@"WGNow"];
+
+  NSView *lv = [[NSView alloc] initWithFrame:r];
+  [lv setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+  const CGFloat lw = r.size.width, lh = r.size.height;
+  inboundText = Label(NSMakeRect(0, lh - 26, lw - 180, 20), @"");
+  [inboundText setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
+  [lv addSubview:inboundText];
+  inboundButton = [[NSButton alloc] initWithFrame:NSMakeRect(lw - 170, lh - 30, 170, 26)];
+  [inboundButton setBezelStyle:NSRoundedBezelStyle];
+  [inboundButton setTitle:_(@"Manage...")];
+  [inboundButton setTarget:self];
+  [inboundButton setAction:@selector(toggleInbound:)];
+  [inboundButton setEnabled:NO];
+  [inboundButton setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
+  [lv addSubview:inboundButton];
+  /* One row a program: who may connect is chosen per program (what pf
+   * is given are its ports, whichever they are now). Its ports and
+   * addresses are in the list under it, for the chosen program. */
+  /* The two lists in a split view: the divider between them moves. */
+  NSSplitView *split = [[NSSplitView alloc] initWithFrame:NSMakeRect(0, 68, lw, lh - 104)];
+  [split setVertical:NO];
+  [split setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+  listening = [[ListPane alloc] initWithFrame:NSMakeRect(0, 0, lw, lh - 222)
+                                      columns:@[ @[ @"icon", @"", @22 ], @[ @"name", _(@"Program"), @200 ],
+                                                 @[ @"port", _(@"Ports"), @150 ],
+                                                 @[ @"reach", _(@"Who can reach it"), @300 ],
+                                                 @[ @"accept", _(@"Accepts"), @170,
+                                                    @[ _(@"anyone"), _(@"the LAN only"),
+                                                       _(@"no one"), _(@"Anyone, for an hour") ] ] ]
+                                     autosave:@"WGListeningPrograms2"];
+  [listening setTarget:self];
+  [listening setAction:@selector(programChosen:)];
+  [listening setChoiceAction:@selector(chooseAccept:)];
+  [split addSubview:[listening view]];
+  waitsOn = [[ListPane alloc] initWithFrame:NSMakeRect(0, 0, lw, 112)
+                                    columns:@[ @[ @"port", _(@"Port"), @220 ],
+                                               @[ @"local", _(@"Waiting on"), @260 ],
+                                               @[ @"reach", _(@"Who can reach it"), @360 ] ]
+                                   autosave:@"WGWaitsOn"];
+  [split addSubview:[waitsOn view]];
+  [split adjustSubviews];
+  [split setAutosaveName:@"WGListeningSplit"];
+  [lv addSubview:split];
+  said = Label(NSMakeRect(0, 44, lw, 20), @"");
+  [said setTextColor:[NSColor redColor]];
+  [said setAutoresizingMask:NSViewWidthSizable | NSViewMaxYMargin];
+  [lv addSubview:said];
+  reachNote = Label(NSMakeRect(0, 0, lw, 40),
+                    _(@"0.0.0.0 and :: mean all of this computer's addresses. While WhiteGate manages it, who may connect is as the Accepts column says; whether they can be reached from the Internet also depends on your router. Connections from inside this computer always pass."));
+  [reachNote setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
+  [reachNote setAutoresizingMask:NSViewWidthSizable | NSViewMaxYMargin];
+  [[reachNote cell] setWraps:YES];
+  [lv addSubview:reachNote];
+
+  /* Details and Ask an AI, for the program of a row: double-click, or
+   * the menu of the right button (as on macOS). */
+  [apps setOwner:self];
+  [system setOwner:self];
+  for (ListPane *l in @[ [apps list], [system list], now, listening ]) {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@""];
+    [[menu addItemWithTitle:_(@"Show Details") action:@selector(showDetails:) keyEquivalent:@""] setTarget:self];
+    [[menu addItemWithTitle:_(@"Ask an AI...") action:@selector(askAI:) keyEquivalent:@""] setTarget:self];
+    [l setMenu:menu];
+    [l setDoubleAction:@selector(showDetails:)];
+  }
+  [now setTarget:self];
+  NSArray *items = @[ @[ @"apps", _(@"Apps"), [apps view] ],
+                      @[ @"system", _(@"System"), [system view] ],
+                      @[ @"now", _(@"Now"), [now view] ],
+                      @[ @"listening", _(@"Waiting for connections"), lv ] ];
+  for (NSArray *i in items) {
+    NSTabViewItem *t = [[NSTabViewItem alloc] initWithIdentifier:i[0]];
+    [t setLabel:i[1]];
+    NSView *holder = [[NSView alloc] initWithFrame:[tabs contentRect]];
+    [holder setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+    [holder addSubview:i[2]];
+    [t setView:holder];
+    [tabs addTabViewItem:t];
+  }
+  NSString *last = [[NSUserDefaults standardUserDefaults] stringForKey:@"tab"];
+  if (last && [tabs indexOfTabViewItemWithIdentifier:last] != NSNotFound)
+    [tabs selectTabViewItemWithIdentifier:last];
+  [cv addSubview:tabs];
+
+  status = Label(NSMakeRect(10, 5, W - 20, 18), _(@"Asking whitegated..."));
+  [status setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
+  [status setAutoresizingMask:NSViewWidthSizable | NSViewMaxYMargin];
+  [cv addSubview:status];
+  /* Last: the saved size is then applied to the views already in the
+   * window, which follow it. Set before them, a window saved smaller than
+   * W x H kept views of W x H, cut off at the top (the tabs, the first
+   * rows). */
+  [window setFrameAutosaveName:@"WhiteGate"];
+}
+
+- (void)tabView:(NSTabView *)v didSelectTabViewItem:(NSTabViewItem *)item
+{
+  [[NSUserDefaults standardUserDefaults] setObject:[item identifier] forKey:@"tab"];
+  [self refresh:nil];
+}
+
+- (void)refresh:(id)sender
+{
+  NSString *tab = [[tabs selectedTabViewItem] identifier];
+  /* The connections with the listeners: one to a port waiting for
+   * connections came from outside. */
+  NSMutableArray *what = [NSMutableArray arrayWithObject:@"GetStatus"];
+  [what addObjectsFromArray:[tab isEqual:@"now"] ? @[ @"GetListeners", @"GetConnections" ]
+                          : [tab isEqual:@"listening"] ? @[ @"GetInbound", @"GetListeners" ] : @[ @"GetLog" ]];
+  [what addObject:@"GetNotes"];
+  /* For the details to open: the whole record and who waits. */
+  if (pending)
+    for (NSString *m in @[ @"GetLog", @"GetListeners" ])
+      if (![what containsObject:m])
+        [what addObject:m];
+  [daemon ask:what];
+}
+
+- (void)daemonAnswered:(NSDictionary *)a problem:(NSString *)problem detail:(NSString *)detail
+{
+  if (problem) {
+    NSString *why = [problem isEqual:@"missing"]
+                      ? _(@"whitegated, WhiteGate's service, is not installed.")
+                    : [problem isEqual:@"stopped"]
+                      ? _(@"whitegated, WhiteGate's service, is not running.")
+                      : [NSString stringWithFormat:@"%@ %@", _(@"whitegated did not answer:"), detail];
+    [status setStringValue:why];
+    return;
+  }
+  NSDictionary *st = a[@"GetStatus"];
+  if ([st isKindOfClass:[NSDictionary class]]) {
+    NSString *mode = [st[@"mode"] isEqual:@"off"] ? _(@"off")
+                                                   : _(@"recording only (connections out are not stopped)");
+    [status setStringValue:[NSString stringWithFormat:@"WhiteGate %@ · %@", Str(st[@"version"]) ?: @"", mode]];
+  }
+  if (!sources)
+    sources = [NSMutableDictionary dictionary];
+  id ns = a[@"GetNotes"];
+  if ([ns isKindOfClass:[NSDictionary class]]) {
+    notes = ns;
+    [apps setNotes:notes];
+    [system setNotes:notes];
+  }
+  id log = a[@"GetLog"];
+  if ([log isKindOfClass:[NSArray class]]) {
+    lastLog = log;
+    NSArray *ps = Programs(log);
+    [apps show:ps];
+    [system show:ps];
+  }
+  id inb = a[@"GetInbound"];
+  if ([inb isKindOfClass:[NSDictionary class]]) {
+    inbound = inb;
+    [self showInbound];
+  }
+  id ls = a[@"GetListeners"];
+  if ([ls isKindOfClass:[NSArray class]]) {
+    lastListeners = ls;
+    for (NSDictionary *l in ls)
+      if ([l isKindOfClass:[NSDictionary class]] && Str(l[@"app"]))
+        sources[l[@"app"]] = l;
+    [listening setRows:[self listenerRows:ls]];
+    [self programChosen:nil];
+  }
+  id conns = a[@"GetConnections"];
+  if ([conns isKindOfClass:[NSArray class]]) {
+    for (NSDictionary *c in conns)
+      if ([c isKindOfClass:[NSDictionary class]] && Str(c[@"app"]))
+        sources[c[@"app"]] = c;
+    [now setRows:[self connectionRows:conns listeners:[ls isKindOfClass:[NSArray class]] ? ls : @[]]];
+  }
+  if (pending && [log isKindOfClass:[NSArray class]] && [ls isKindOfClass:[NSArray class]]) {
+    NSDictionary *p = pending;
+    pending = nil;
+    [self open:p[@"app"] ask:[p[@"ask"] boolValue]];
+  }
+}
+
+/* The list of the tab in front. */
+- (ListPane *)pane
+{
+  NSString *tab = [[tabs selectedTabViewItem] identifier];
+  return [tab isEqual:@"apps"] ? [apps list] : [tab isEqual:@"system"] ? [system list]
+       : [tab isEqual:@"now"]  ? now
+                               : listening;
+}
+
+- (void)showDetails:(id)sender
+{
+  [self chosenProgramAsk:NO];
+}
+
+- (void)askAI:(id)sender
+{
+  [self chosenProgramAsk:YES];
+}
+
+/* Asks for the whole record and who waits now, then opens. */
+- (void)chosenProgramAsk:(BOOL)ask
+{
+  NSString *app = Str([[self pane] chosen][@"app"]);
+  if (![app length])
+    return;
+  pending = @{ @"app" : app, @"ask" : @(ask) };
+  [self refresh:nil];
+}
+
+- (void)open:(NSString *)app ask:(BOOL)ask
+{
+  NSMutableArray *records = [NSMutableArray array], *waits = [NSMutableArray array];
+  NSDictionary *program = nil;
+  for (NSDictionary *p in Programs(lastLog))
+    if ([p[@"app"] isEqual:app]) {
+      program = program ?: p;
+      [records addObjectsFromArray:p[@"entries"]];
+    }
+  for (NSDictionary *l in lastListeners)
+    if ([l isKindOfClass:[NSDictionary class]] && [l[@"app"] isEqual:app])
+      [waits addObject:l];
+  program = program ?: [waits firstObject] ?: sources[app];
+  if (!program)
+    return;
+  if (ask)
+    [AskPanel showFor:program records:records listening:waits daemon:daemon];
+  else
+    [DetailPanel showFor:program records:records listening:waits note:notes[app] daemon:daemon];
+}
+
+- (NSArray *)connectionRows:(NSArray *)conns listeners:(NSArray *)ls
+{
+  NSMutableSet *waiting = [NSMutableSet set];
+  for (NSDictionary *l in ls)
+    if ([l isKindOfClass:[NSDictionary class]])
+      [waiting addObject:[NSString stringWithFormat:@"%@/%lld", l[@"proto"], Num(l[@"lport"])]];
+  NSMutableArray *rows = [NSMutableArray array];
+  for (NSDictionary *c in conns) {
+    if (![c isKindOfClass:[NSDictionary class]])
+      continue;
+    NSString *place = [Words placeOf:c];
+    NSString *key = [NSString stringWithFormat:@"%@|%@|%@|%@|%@", c[@"proto"], c[@"local"], c[@"lport"], c[@"ip"], c[@"port"]];
+    BOOL in = [c[@"dir"] isEqual:@"in"] ||
+              (!c[@"dir"] && [waiting containsObject:[NSString stringWithFormat:@"%@/%lld", c[@"proto"], Num(c[@"lport"])]]);
+    /* The port of the service: this end's when the other end came in. */
+    long long port = in ? Num(c[@"lport"]) : Num(c[@"port"]);
+    [rows addObject:@{ @"key" : key, @"app" : Str(c[@"app"]) ?: @"", @"icon" : [Words programIcon:c] ?: [NSNull null],
+                       @"name" : [Words name:c],
+                       @"place" : [Words place:place],
+                       @"other" : [(in ? @"← " : @"→ ") stringByAppendingString:[Words other:c]],
+                       @"port" : [Words port:port proto:Str(c[@"proto"])],
+                       @"local" : [NSString stringWithFormat:@"%@ %lld", Str(c[@"local"]) ?: @"", Num(c[@"lport"])] }];
+  }
+  return [rows sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {
+    return [x[@"name"] localizedCaseInsensitiveCompare:y[@"name"]];
+  }];
+}
+
+/* How far a listener reaches: 0 this computer only, 1 the network of
+ * one address, 2 every network. */
+static int Reach(NSString *local)
+{
+  if ([local hasPrefix:@"127."] || [local isEqual:@"::1"])
+    return 0;
+  if (![local length] || [local isEqual:@"0.0.0.0"] || [local isEqual:@"::"] || [local isEqual:@"*"])
+    return 2;
+  return 1;
+}
+
+/* One row a program, its ports together; listenersOf keeps each one's
+ * ports and addresses for the list under it. */
+- (NSArray *)listenerRows:(NSArray *)ls
+{
+  NSMutableDictionary *byApp = [NSMutableDictionary dictionary];
+  NSMutableDictionary *first = [NSMutableDictionary dictionary];
+  for (NSDictionary *l in ls) {
+    if (![l isKindOfClass:[NSDictionary class]])
+      continue;
+    NSString *app = Str(l[@"app"]) ?: Str(l[@"name"]) ?: @"?";
+    NSMutableArray *mine = byApp[app];
+    if (!mine) {
+      mine = byApp[app] = [NSMutableArray array];
+      first[app] = l;
+    }
+    [mine addObject:l];
+  }
+  NSMutableArray *rows = [NSMutableArray array];
+  NSMutableDictionary *details = [NSMutableDictionary dictionary];
+  for (NSString *app in byApp) {
+    NSArray *mine = [byApp[app] sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {
+      long long p = Num(x[@"lport"]), q = Num(y[@"lport"]);
+      return p < q ? NSOrderedAscending : p > q ? NSOrderedDescending
+                                                 : [Str(x[@"local"]) ?: @"" compare:Str(y[@"local"]) ?: @""];
+    }];
+    NSMutableArray *ports = [NSMutableArray array], *detail = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet set];
+    int reach = 0;
+    BOOL outside = NO, onlyAlwaysOpen = YES;
+    NSDictionary *widest = mine[0];
+    for (NSDictionary *l in mine) {
+      NSString *local = Str(l[@"local"]) ?: @"";
+      NSString *port = [Words port:Num(l[@"lport"]) proto:Str(l[@"proto"])];
+      /* In the program's row the bare port (its use is in the list under
+       * it): the Accepts column must stay in sight. */
+      NSString *bare = [NSString stringWithFormat:@"%lld/%@", Num(l[@"lport"]), Str(l[@"proto"]) ?: @"?"];
+      NSString *key = [NSString stringWithFormat:@"%@|%@", port, local];
+      if ([seen containsObject:key])
+        continue;
+      [seen addObject:key];
+      if (![ports containsObject:bare])
+        [ports addObject:bare];
+      int r = Reach(local);
+      if (r > reach) {
+        reach = r;
+        widest = l;
+      }
+      if (![l[@"reach"] isEqual:@"local"]) {
+        outside = YES;
+        if (![self alwaysOpen:l])
+          onlyAlwaysOpen = NO;
+      }
+      [detail addObject:@{ @"key" : key, @"port" : port, @"local" : local, @"reach" : [Words reach:local] }];
+    }
+    details[app] = detail;
+    NSDictionary *l = first[app];
+    NSString *accept = nil;
+    BOOL choosable = NO;
+    if ([self inboundOn]) {
+      if (!outside)
+        accept = _(@"this computer only");
+      else if (onlyAlwaysOpen)
+        accept = _(@"always (DHCP)");
+      else {
+        accept = [self acceptOf:widest];
+        choosable = YES;
+      }
+    }
+    [rows addObject:@{ @"key" : app, @"app" : app, @"icon" : [Words programIcon:l] ?: [NSNull null],
+                       @"name" : [Words name:l], @"port" : [ports componentsJoinedByString:@", "],
+                       @"reach" : [Words reach:Str(widest[@"local"]) ?: @""], @"accept" : accept ?: @"",
+                       @"lport" : @(Num(mine[0][@"lport"])),
+                       /* The pop-up's item, where it can be chosen. */
+                       @"acceptIndex" : choosable ? @([self acceptIndexOf:l]) : [NSNull null] }];
+  }
+  listenersOf = details;
+  return [rows sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {
+    long long p = [x[@"lport"] longLongValue], q = [y[@"lport"] longLongValue];
+    return p < q ? NSOrderedAscending : p > q ? NSOrderedDescending : [x[@"name"] compare:y[@"name"]];
+  }];
+}
+
+/* The ports and addresses of the chosen program, under the list. */
+- (void)programChosen:(id)sender
+{
+  NSString *app = [listening chosen][@"app"];
+  [waitsOn setRows:app ? listenersOf[app] ?: @[] : @[]];
+}
+
+#pragma mark Who may connect from outside
+
+- (BOOL)inboundOn
+{
+  return [inbound[@"on"] boolValue];
+}
+
+- (BOOL)alwaysOpen:(NSDictionary *)l
+{
+  NSString *port = [NSString stringWithFormat:@"%lld/%@", Num(l[@"lport"]), Str(l[@"proto"]) ?: @""];
+  id open = inbound[@"always_open"];
+  return [open isKindOfClass:[NSArray class]] && [open containsObject:port];
+}
+
+/* What the Accepts column says for a listener; nil while not managed. */
+- (NSString *)acceptOf:(NSDictionary *)l
+{
+  if (![self inboundOn])
+    return nil;
+  if ([l[@"reach"] isEqual:@"local"])
+    return _(@"this computer only");
+  if ([self alwaysOpen:l])
+    return _(@"always (DHCP)");
+  id services = inbound[@"services"];
+  NSDictionary *rule = [services isKindOfClass:[NSDictionary class]] ? services[Str(l[@"app"]) ?: @""] : nil;
+  NSString *a = [rule isKindOfClass:[NSDictionary class]] ? Str(rule[@"accept"]) : nil;
+  if ([a isEqual:@"any"]) {
+    long long until = Num(rule[@"until"]);
+    if (until > 0) {
+      NSDateFormatter *f = [[NSDateFormatter alloc] init];
+      [f setDateFormat:@"HH:mm"];
+      NSString *t = [f stringFromDate:[NSDate dateWithTimeIntervalSince1970:until]];
+      return [NSString stringWithFormat:_(@"anyone, until %@"), t];
+    }
+    return _(@"anyone");
+  }
+  if ([a isEqual:@"lan"])
+    return _(@"the LAN only");
+  return _(@"no one");
+}
+
+- (void)showInbound
+{
+  NSString *text = [self inboundOn]
+                     ? _(@"WhiteGate decides who may connect to the programs below.")
+                     : _(@"WhiteGate does not decide who may connect: it only shows them.");
+  NSString *problem = Str(inbound[@"problem"]);
+  if (problem && [self inboundOn])
+    text = [NSString stringWithFormat:@"%@ %@%@", text, _(@"The rules cannot be put in place: "), problem];
+  [inboundText setStringValue:text];
+  [inboundText setTextColor:problem && [self inboundOn] ? [NSColor redColor] : [NSColor controlTextColor]];
+  [inboundButton setTitle:[self inboundOn] ? _(@"Stop Managing") : _(@"Manage...")];
+  [inboundButton setEnabled:YES];
+}
+
+/* The pop-up item of a listener's choice: anyone, the LAN only, no one,
+ * anyone for a while. */
+- (NSInteger)acceptIndexOf:(NSDictionary *)l
+{
+  id services = inbound[@"services"];
+  NSDictionary *rule = [services isKindOfClass:[NSDictionary class]] ? services[Str(l[@"app"]) ?: @""] : nil;
+  NSString *a = [rule isKindOfClass:[NSDictionary class]] ? Str(rule[@"accept"]) : nil;
+  return [a isEqual:@"any"] ? (Num(rule[@"until"]) > 0 ? 3 : 0) : [a isEqual:@"lan"] ? 1 : 2;
+}
+
+/* After a change: what went wrong, or nothing; then the list again. */
+- (void (^)(NSString *))afterChange
+{
+  __weak Controller *me = self;
+  return ^(NSString *error) {
+    Controller *c = me;
+    if (!c)
+      return;
+    [c->said setStringValue:error ?: @""];
+    [c refresh:nil];
+  };
+}
+
+- (void)toggleInbound:(id)sender
+{
+  if ([self inboundOn]) {
+    [daemon setInbound:NO done:[self afterChange]];
+    return;
+  }
+  NSAlert *alert = [[NSAlert alloc] init];
+  [alert setMessageText:_(@"Manage who may connect?")];
+  [alert setInformativeText:_(@"The programs waiting now will accept connections from the LAN only. Those that start waiting later will not accept any until you choose. Connections from inside this computer always pass.")];
+  [alert addButtonWithTitle:_(@"Manage")];
+  [alert addButtonWithTitle:_(@"Cancel")];
+  if ([alert runModal] == NSAlertFirstButtonReturn)
+    [daemon setInbound:YES done:[self afterChange]];
+}
+
+- (void)chooseAccept:(id)sender
+{
+  NSDictionary *row = [listening choiceRow];
+  if (![row[@"app"] length])
+    return;
+  NSInteger i = [listening choice];
+  NSString *accept = i == 1 ? @"lan" : i == 2 ? @"none" : @"any";
+  [daemon setInboundRule:row[@"app"] accept:accept minutes:i == 3 ? 60 : 0 done:[self afterChange]];
+}
+
+- (void)copy:(id)sender
+{
+  NSString *tab = [[tabs selectedTabViewItem] identifier];
+  NSString *text = nil;
+  if ([tab isEqual:@"now"])
+    text = [now chosenText];
+  else if ([tab isEqual:@"listening"])
+    text = [window firstResponder] == [waitsOn table] ? [waitsOn chosenText] : [listening chosenText];
+  else {
+    ProgramsTab *p = [tab isEqual:@"apps"] ? apps : system;
+    text = [window firstResponder] == [[p places] table] ? [[p places] chosenText] : [[p list] chosenText];
+  }
+  if (!text)
+    return;
+  NSPasteboard *pb = [NSPasteboard generalPasteboard];
+  [pb declareTypes:@[ NSStringPboardType ] owner:nil];
+  [pb setString:text forType:NSStringPboardType];
+}
+
+@end

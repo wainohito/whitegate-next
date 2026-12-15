@@ -1,0 +1,29 @@
+/* MenuExtra: the Japanese words (UTF-8). */
+
+/* WGMenuExtra.m */
+"WhiteGate: its service is not installed" = "WhiteGate：サービスがインストールされていません";
+
+/* WGMenuExtra.m */
+"WhiteGate: its service is not running" = "WhiteGate：サービスが動いていません";
+
+/* WGMenuExtra.m */
+"Nothing is being recorded" = "記録は止まっています";
+
+/* WGMenuExtra.m */
+"WhiteGate: off" = "WhiteGate：オフ";
+
+/* WGMenuExtra.m */
+"WhiteGate: recording" = "WhiteGate：記録中";
+
+/* WGMenuExtra.m */
+"Programs connected now: %lu" = "いま通信しているプログラム：%lu";
+
+/* WGMenuExtra.m */
+"Asking whitegated..." = "whitegated に問い合わせています…";
+
+/* WGMenuExtra.m */
+"Open WhiteGate..." = "WhiteGate を開く…";
+
+/* WGMenuExtra.m */
+"Open Olaireky..." = "Olaireky を開く…";
+

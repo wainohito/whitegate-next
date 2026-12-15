@@ -1,0 +1,11 @@
+{
+  ApplicationName = "Olaireky";
+  ApplicationDescription = "Which app sent and received how much, and with whom";
+  ApplicationRelease = "0.4.0";
+  FullVersionID = "0.4.0";
+  Copyright = "Copyright (c) 2026 wainohito";
+  Authors = ("wainohito");
+  NSIcon = "Olaireky.png";
+  NSExecutable = "Olaireky";
+  NSPrincipalClass = "NSApplication";
+}

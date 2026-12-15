@@ -1,0 +1,7 @@
+{
+    CFBundleIdentifier = "org.whitegate.menuextra";
+    CFBundleName = "WhiteGate";
+    CFBundleVersion = "0.3.0";
+    GSMenuExtraPriority = 60;
+    GSPrincipalClass = "WGMenuExtra";
+}

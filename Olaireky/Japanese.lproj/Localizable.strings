@@ -1,0 +1,239 @@
+/* Olaireky: the Japanese words (UTF-8). */
+
+/* Controller.m */
+"Info" = "情報";
+
+/* Controller.m */
+"Info Panel..." = "情報パネル…";
+
+/* Controller.m */
+"View" = "表示形式";
+
+/* Controller.m */
+"By App" = "アプリ別";
+
+/* Controller.m */
+"By Other End" = "通信先別";
+
+/* Controller.m */
+"Refresh" = "更新";
+
+/* Controller.m */
+"Edit" = "編集";
+
+/* Controller.m */
+"Copy" = "コピー";
+
+/* Controller.m */
+"Windows" = "ウインドウ";
+
+/* Controller.m */
+"Miniaturize Window" = "しまう";
+
+/* Controller.m */
+"Close Window" = "閉じる";
+
+/* Controller.m */
+"Hide" = "隠す";
+
+/* Controller.m */
+"Quit" = "終了";
+
+/* Controller.m */
+"Last Hour" = "直近 1 時間";
+
+/* Controller.m */
+"Last 24 Hours" = "直近 24 時間";
+
+/* Controller.m */
+"Last 7 Days" = "直近 7 日";
+
+/* Controller.m */
+"Last 30 Days" = "直近 30 日";
+
+/* Controller.m */
+"Period:" = "期間：";
+
+/* Controller.m */
+"Show:" = "表示：";
+
+/* Controller.m */
+"By app" = "アプリ別";
+
+/* Controller.m */
+"By other end" = "通信先別";
+
+/* Controller.m */
+"Inside this computer too" = "このコンピュータの中も含める";
+
+/* Controller.m */
+"Connections between programs on this computer, counted for the one that connected." = "このコンピュータの中のプログラムどうしの通信です。つないだ側のプログラムの分として数えます。";
+
+/* Controller.m */
+"received" = "受信";
+
+/* Controller.m */
+"sent" = "送信";
+
+/* Controller.m */
+"App" = "アプリ";
+
+/* Controller.m */
+"Amount" = "量";
+
+/* Controller.m */
+"Received" = "受信";
+
+/* Controller.m */
+"Sent" = "送信";
+
+/* Controller.m */
+"Over time" = "推移";
+
+/* Controller.m */
+"Mostly with" = "おもな通信先";
+
+/* Controller.m */
+"Reading the record..." = "記録を読んでいます…";
+
+/* Controller.m */
+"whitegated's own use of this computer, over the last minute" = "whitegated 自身の、直近 1 分の負荷";
+
+/* Controller.m */
+"Other end" = "通信先";
+
+/* Controller.m */
+"Mostly by" = "おもなアプリ";
+
+/* Controller.m */
+"The service that records the traffic (whitegated) isn't installed." = "通信量を記録するサービス（whitegated）が入っていません。";
+
+/* Controller.m */
+"Install WhiteGate again: choose WhiteGate in Build's catalog, or install its package (whitegate-…-gershwin.pkg from whitegate-next's releases page)." = "WhiteGate を入れ直してください：Build のカタログで WhiteGate を選ぶか、パッケージ（whitegate-next のリリースページの whitegate-…-gershwin.pkg）を入れます。";
+
+/* Controller.m */
+"The service installed (whitegated) doesn't record the traffic." = "入っているサービス（whitegated）は、通信量を記録しない古い版です。";
+
+/* Controller.m */
+"Install WhiteGate again (Build's catalog, or its package)." = "WhiteGate を入れ直してください（Build のカタログ、またはパッケージ）。";
+
+/* Controller.m */
+"The service that records the traffic (whitegated) refused." = "通信量を記録するサービス（whitegated）がエラーを返しました。";
+
+/* Controller.m */
+"Its version may not suit this Olaireky: install WhiteGate again." = "この Olaireky と版が合っていないかもしれません。WhiteGate を入れ直してください。";
+
+/* Controller.m */
+"Cannot reach the service that records the traffic (whitegated)." = "通信量を記録するサービス（whitegated）とやりとりできません。";
+
+/* Controller.m */
+"It may be stopped: sudo launchctl load /Local/Library/LaunchDaemons/org.whitegate.daemon.plist" = "止まっているかもしれません：sudo launchctl load /Local/Library/LaunchDaemons/org.whitegate.daemon.plist";
+
+/* Controller.m */
+"Total  " = "合計  ";
+
+/* Controller.m */
+"Nothing sent or received in this time." = "この期間の送受信はありません。";
+
+/* Controller.m */
+"Not an administrator: only the programs you run" = "管理者ではないので、あなたが動かしているプログラムの分だけ";
+
+/* Controller.m */
+"Not counting inside this computer" = "このコンピュータの中の通信は数えていません";
+
+/* Controller.m */
+"load" = "負荷";
+
+/* Controller.m */
+"memory " = "メモリ ";
+
+/* Controller.m */
+"By port:" = "ポート別：";
+
+/* Controller.m */
+" (incoming)" = "（受け付け）";
+
+/* Controller.m */
+" (no fixed other end)" = "（相手を決めない通信）";
+
+/* Words.m */
+"(unknown program)" = "（不明なプログラム）";
+
+/* Words.m */
+"(the system)" = "（OS）";
+
+/* Words.m */
+"Closed port" = "閉じたポートへの接続";
+
+/* Words.m */
+"Name lookups (DNS)" = "名前の問い合わせ（DNS）";
+
+/* Words.m */
+"This computer" = "このコンピュータの中";
+
+/* Words.m */
+"Local network" = "LAN";
+
+/* Words.m */
+"Not told" = "不明";
+
+/* Words.m */
+"Internet" = "インターネット";
+
+/* Words.m */
+"(not told)" = "（相手不明）";
+
+/* Words.m */
+"Web (encrypted)" = "Web（暗号化）";
+
+/* Words.m */
+"Web (QUIC)" = "Web（QUIC）";
+
+/* Words.m */
+"Name lookup" = "名前の問い合わせ";
+
+/* Words.m */
+"Encrypted DNS" = "暗号化 DNS";
+
+/* Words.m */
+"Clock" = "時刻合わせ";
+
+/* Words.m */
+"Mail" = "メール";
+
+/* Words.m */
+"Finding devices" = "近くの機器を探す";
+
+/* Words.m */
+"File sharing" = "ファイル共有";
+
+/* Words.m */
+"Screen sharing" = "画面共有";
+
+/* Words.m */
+"Printing" = "印刷";
+
+/* Words.m */
+"Today" = "今日";
+
+/* Words.m */
+"Yesterday" = "昨日";
+
+/* Words.m */
+"not known" = "不明";
+
+/* Words.m */
+"the system" = "システム";
+
+/* Words.m */
+"a person who logged in" = "ログインしているユーザー";
+
+/* Words.m */
+"only this computer" = "このコンピュータの中だけ";
+
+/* Words.m */
+"every network (all of this computer's addresses)" = "どのネットワークからも（このコンピュータのすべてのアドレス）";
+
+/* Words.m */
+"the network of that address" = "そのアドレスのネットワークから";
+

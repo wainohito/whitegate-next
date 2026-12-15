@@ -1,0 +1,329 @@
+/* WhiteGate: the Japanese words (UTF-8). */
+
+/* Ask.m */
+"this computer itself" = "このコンピュータの中";
+
+/* Ask.m */
+"the local network" = "LAN（同じネットワーク）";
+
+/* Ask.m */
+"the Internet" = "インターネット";
+
+/* Ask.m */
+"%@ is not installed yet." = "%@ はまだインストールされていません。";
+
+/* Ask.m */
+"Once it is installed, click Open in Browser again. The question is on the clipboard too." = "インストールが終わったら、もう一度「ブラウザで開く」を押してください。質問文はクリップボードにも入っています。";
+
+/* Ask.m */
+"Choose a Browser" = "ブラウザを選ぶ";
+
+/* Ask.m */
+"Choose" = "選択";
+
+/* Ask.m */
+"Which browser should open it?" = "どのブラウザで開きますか？";
+
+/* Ask.m */
+"%@ could not be started. Choose the browser to use; WhiteGate will use it from now on." = "%@ を起動できませんでした。使うブラウザを選んでください。次からはそのブラウザで開きます。";
+
+/* Ask.m */
+"No browser is set up to open web pages. Choose the browser to use (an app, or a program such as /usr/local/bin/firefox); WhiteGate will use it from now on." = "Web ページを開くブラウザが設定されていません。使うブラウザ（アプリ、または /usr/local/bin/firefox のようなプログラム）を選んでください。次からはそのブラウザで開きます。";
+
+/* Ask.m */
+"Choose..." = "選ぶ…";
+
+/* Ask.m, Controller.m */
+"Cancel" = "キャンセル";
+
+/* Ask.m */
+"The browser could not be started." = "ブラウザを起動できませんでした。";
+
+/* Ask.m */
+"Ask an AI about %@" = "%@ について AI に聞く";
+
+/* Ask.m */
+"This text will be sent to the service you choose. Check that it contains nothing you want to keep private." = "この文を、選んだサービスに送ります。知られたくない内容が含まれていないか確かめてください。";
+
+/* Ask.m */
+"Ask:" = "たずねる先：";
+
+/* Ask.m */
+"Browser..." = "ブラウザ…";
+
+/* Ask.m */
+"Open in Browser" = "ブラウザで開く";
+
+/* Ask.m */
+"Then paste the answer's last part (Name: ... About: ...) here, and WhiteGate will remember it:" = "答えの最後の「名前：…」「説明：…」の部分をここに貼り付けると、WhiteGate が覚えます：";
+
+/* Ask.m */
+"It is shown as that service's answer, apart from WhiteGate's own explanations." = "選んだサービスの答えとして、WhiteGate 自身の説明とは分けて表示します。";
+
+/* Ask.m, Detail.m */
+"Close" = "閉じる";
+
+/* Ask.m */
+"Remember" = "覚える";
+
+/* Ask.m */
+"Paste the answer first." = "先に答えを貼り付けてください。";
+
+/* Controller.m */
+"Program" = "プログラム";
+
+/* Controller.m */
+"App" = "アプリ";
+
+/* Controller.m, Detail.m */
+"Last" = "最後";
+
+/* Controller.m */
+"Where it connected" = "通信先";
+
+/* Controller.m, Detail.m */
+"Ask an AI..." = "AI に聞く…";
+
+/* Controller.m, Detail.m */
+"Place" = "場所";
+
+/* Controller.m, Detail.m */
+"Other end" = "相手";
+
+/* Controller.m, Detail.m */
+"Port" = "ポート";
+
+/* Controller.m, Detail.m */
+"Times" = "回数";
+
+/* Controller.m */
+"Choose a program of the system." = "OS のプログラムを選んでください。";
+
+/* Controller.m */
+"Choose an app." = "アプリを選んでください。";
+
+/* Controller.m, Detail.m */
+"Runs as" = "動かしているユーザー";
+
+/* Controller.m */
+"No explanation yet: Ask an AI... finds out what it is, and WhiteGate remembers the answer." = "説明はまだありません。「AI に聞く…」で調べると、その答えを WhiteGate が覚えます。";
+
+/* Controller.m */
+"Info" = "情報";
+
+/* Controller.m */
+"Info Panel..." = "情報パネル…";
+
+/* Controller.m */
+"Refresh" = "更新";
+
+/* Controller.m */
+"Edit" = "編集";
+
+/* Controller.m */
+"Copy" = "コピー";
+
+/* Controller.m */
+"Windows" = "ウインドウ";
+
+/* Controller.m */
+"Miniaturize Window" = "しまう";
+
+/* Controller.m */
+"Close Window" = "閉じる";
+
+/* Controller.m */
+"Hide" = "隠す";
+
+/* Controller.m */
+"Quit" = "終了";
+
+/* Controller.m */
+"This end" = "こちら側";
+
+/* Controller.m */
+"Manage..." = "管理する…";
+
+/* Controller.m */
+"Ports" = "ポート";
+
+/* Controller.m, Detail.m */
+"Who can reach it" = "届く範囲";
+
+/* Controller.m */
+"Accepts" = "受け付け";
+
+/* Controller.m */
+"anyone" = "誰でも";
+
+/* Controller.m */
+"the LAN only" = "LAN 内だけ";
+
+/* Controller.m */
+"no one" = "受け付けない";
+
+/* Controller.m */
+"Anyone, for an hour" = "1 時間だけ誰でも";
+
+/* Controller.m */
+"Waiting on" = "待っているアドレス";
+
+/* Controller.m */
+"0.0.0.0 and :: mean all of this computer's addresses. While WhiteGate manages it, who may connect is as the Accepts column says; whether they can be reached from the Internet also depends on your router. Connections from inside this computer always pass." = "0.0.0.0 と :: は、このコンピュータのすべてのアドレスで待つという意味です。管理しているあいだは、誰が接続できるかを「受け付け」の欄のとおりに決めます。インターネットから届くかどうかは、ルーターの設定にもよります。このコンピュータの中からの接続は、いつも通します。";
+
+/* Controller.m */
+"Show Details" = "詳しく見る";
+
+/* Controller.m */
+"Apps" = "アプリ";
+
+/* Controller.m */
+"System" = "OS（システム）";
+
+/* Controller.m */
+"Now" = "いまの通信";
+
+/* Controller.m */
+"Waiting for connections" = "外からの受け付け";
+
+/* Controller.m */
+"Asking whitegated..." = "whitegated に問い合わせています…";
+
+/* Controller.m */
+"whitegated, WhiteGate's service, is not installed." = "WhiteGate のサービス（whitegated）がインストールされていません。";
+
+/* Controller.m */
+"whitegated, WhiteGate's service, is not running." = "WhiteGate のサービス（whitegated）が動いていません。";
+
+/* Controller.m */
+"whitegated did not answer:" = "whitegated が答えませんでした：";
+
+/* Controller.m */
+"off" = "オフ";
+
+/* Controller.m */
+"recording only (connections out are not stopped)" = "記録のみ（外への通信は止めません）";
+
+/* Controller.m */
+"this computer only" = "このコンピュータの中だけ";
+
+/* Controller.m */
+"always (DHCP)" = "常に（DHCP）";
+
+/* Controller.m */
+"anyone, until %@" = "誰でも（%@ まで）";
+
+/* Controller.m */
+"WhiteGate decides who may connect to the programs below." = "下のプログラムに誰が接続できるかを、WhiteGate が決めています。";
+
+/* Controller.m */
+"WhiteGate does not decide who may connect: it only shows them." = "外からの受け付けは管理していません（見せるだけです）。";
+
+/* Controller.m */
+"The rules cannot be put in place: " = "受け付けの規則を入れられません：";
+
+/* Controller.m */
+"Stop Managing" = "管理をやめる";
+
+/* Controller.m */
+"Manage who may connect?" = "外からの受け付けを管理しますか？";
+
+/* Controller.m */
+"The programs waiting now will accept connections from the LAN only. Those that start waiting later will not accept any until you choose. Connections from inside this computer always pass." = "いま待ち受けているプログラムは、LAN 内からだけ受け付けます。これから待ち受けを始めるものは、選ぶまで受け付けません。このコンピュータの中からの接続は、いつも通します。";
+
+/* Controller.m */
+"Manage" = "管理する";
+
+/* Detail.m */
+"%@'s answer (%@)" = "%@ の答え（%@）";
+
+/* Detail.m */
+"No explanation yet. Ask an AI... finds out what it is, and WhiteGate remembers the answer." = "説明はまだありません。「AI に聞く…」で調べると、その答えを WhiteGate が覚えます。";
+
+/* Detail.m */
+"Waiting on port" = "待ち受けているポート";
+
+/* Detail.m */
+"Address" = "アドレス";
+
+/* Words.m */
+"(unknown program)" = "（不明なプログラム）";
+
+/* Words.m */
+"(the system)" = "（OS）";
+
+/* Words.m */
+"Closed port" = "閉じたポートへの接続";
+
+/* Words.m */
+"Name lookups (DNS)" = "名前の問い合わせ（DNS）";
+
+/* Words.m */
+"This computer" = "このコンピュータの中";
+
+/* Words.m */
+"Local network" = "LAN";
+
+/* Words.m */
+"Not told" = "不明";
+
+/* Words.m */
+"Internet" = "インターネット";
+
+/* Words.m */
+"(not told)" = "（相手不明）";
+
+/* Words.m */
+"Web (encrypted)" = "Web（暗号化）";
+
+/* Words.m */
+"Web (QUIC)" = "Web（QUIC）";
+
+/* Words.m */
+"Name lookup" = "名前の問い合わせ";
+
+/* Words.m */
+"Encrypted DNS" = "暗号化 DNS";
+
+/* Words.m */
+"Clock" = "時刻合わせ";
+
+/* Words.m */
+"Mail" = "メール";
+
+/* Words.m */
+"Finding devices" = "近くの機器を探す";
+
+/* Words.m */
+"File sharing" = "ファイル共有";
+
+/* Words.m */
+"Screen sharing" = "画面共有";
+
+/* Words.m */
+"Printing" = "印刷";
+
+/* Words.m */
+"Today" = "今日";
+
+/* Words.m */
+"Yesterday" = "昨日";
+
+/* Words.m */
+"not known" = "不明";
+
+/* Words.m */
+"the system" = "システム";
+
+/* Words.m */
+"a person who logged in" = "ログインしているユーザー";
+
+/* Words.m */
+"only this computer" = "このコンピュータの中だけ";
+
+/* Words.m */
+"every network (all of this computer's addresses)" = "どのネットワークからも（このコンピュータのすべてのアドレス）";
+
+/* Words.m */
+"the network of that address" = "そのアドレスのネットワークから";
+
