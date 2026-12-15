@@ -7,6 +7,7 @@
 #import "Cells.h"
 #import "Service.h"
 #import "Words.h"
+#import "WGMenu.h"
 
 /* How many rows; the rest go into "Other" (two or more: one is shown as itself). */
 static const NSUInteger TOP = 20;
@@ -77,10 +78,6 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
 /* ------------------------------------------------------------------ menu */
 - (void)buildMenu
 {
-  NSMenu *m = [[NSMenu alloc] initWithTitle:@"Olaireky"];
-  NSMenu *info = [[NSMenu alloc] initWithTitle:_(@"Info")];
-  [info addItemWithTitle:_(@"Info Panel...") action:@selector(orderFrontStandardInfoPanel:) keyEquivalent:@""];
-  [[m addItemWithTitle:_(@"Info") action:NULL keyEquivalent:@""] setSubmenu:info];
   /* Not "表示": GNUstep renames the item called "Show" (表示) to "Hide". */
   NSMenu *view = [[NSMenu alloc] initWithTitle:_(@"View")];
   NSArray *spans = [self spanTitles];
@@ -92,19 +89,9 @@ static NSAttributedString *Arrows(long long rx, long long tx, NSFont *font)
   }
   [[view addItemWithTitle:_(@"By App") action:@selector(chooseBy:) keyEquivalent:@""] setTag:0];
   [[view addItemWithTitle:_(@"By Other End") action:@selector(chooseBy:) keyEquivalent:@""] setTag:1];
-  [[m addItemWithTitle:_(@"View") action:NULL keyEquivalent:@""] setSubmenu:view];
-  [[m addItemWithTitle:_(@"Refresh") action:@selector(refreshNow:) keyEquivalent:@"r"] setTarget:self];
-  NSMenu *edit = [[NSMenu alloc] initWithTitle:_(@"Edit")];
-  [edit addItemWithTitle:_(@"Copy") action:@selector(copy:) keyEquivalent:@"c"];
-  [[m addItemWithTitle:_(@"Edit") action:NULL keyEquivalent:@""] setSubmenu:edit];
-  NSMenu *win = [[NSMenu alloc] initWithTitle:_(@"Windows")];
-  [win addItemWithTitle:_(@"Miniaturize Window") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
-  [win addItemWithTitle:_(@"Close Window") action:@selector(performClose:) keyEquivalent:@"w"];
-  [[m addItemWithTitle:_(@"Windows") action:NULL keyEquivalent:@""] setSubmenu:win];
-  [NSApp setWindowsMenu:win];
-  [m addItemWithTitle:_(@"Hide") action:@selector(hide:) keyEquivalent:@"h"];
-  [m addItemWithTitle:_(@"Quit") action:@selector(terminate:) keyEquivalent:@"q"];
-  [NSApp setMainMenu:m];
+  [view addItem:[NSMenuItem separatorItem]];
+  [[view addItemWithTitle:_(@"Refresh") action:@selector(refreshNow:) keyEquivalent:@"r"] setTarget:self];
+  WGSetMainMenu(@[ view ]);
 }
 
 - (NSArray *)spanTitles

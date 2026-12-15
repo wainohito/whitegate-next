@@ -4,7 +4,7 @@ include $(GNUSTEP_MAKEFILES)/common.make
 
 APP_NAME = WhiteGate
 WhiteGate_OBJC_FILES = main.m Controller.m ListPane.m Ask.m Detail.m \
-	../Common/Words.m ../Common/WGLocal.m ../Common/WGDaemon.m ../Common/WGService.m ../Common/WGMessage.m
+	../Common/Words.m ../Common/WGLocal.m ../Common/WGMenu.m ../Common/WGDaemon.m ../Common/WGService.m ../Common/WGMessage.m
 WhiteGate_RESOURCE_FILES = WhiteGate.png
 WhiteGate_LANGUAGES = English Japanese
 WhiteGate_LOCALIZED_RESOURCE_FILES = Localizable.strings

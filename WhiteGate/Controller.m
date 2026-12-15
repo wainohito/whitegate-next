@@ -7,6 +7,7 @@
 #import "Detail.h"
 #import "ListPane.h"
 #import "Words.h"
+#import "WGMenu.h"
 
 static const NSTimeInterval EVERY = 5;
 
@@ -283,21 +284,9 @@ static NSArray *Programs(NSArray *log)
 
 - (void)buildMenu
 {
-  NSMenu *m = [[NSMenu alloc] initWithTitle:@"WhiteGate"];
-  NSMenu *info = [[NSMenu alloc] initWithTitle:_(@"Info")];
-  [info addItemWithTitle:_(@"Info Panel...") action:@selector(orderFrontStandardInfoPanel:) keyEquivalent:@""];
-  [[m addItemWithTitle:_(@"Info") action:NULL keyEquivalent:@""] setSubmenu:info];
-  [[m addItemWithTitle:_(@"Refresh") action:@selector(refresh:) keyEquivalent:@"r"] setTarget:self];
-  NSMenu *edit = [[NSMenu alloc] initWithTitle:_(@"Edit")];
-  [edit addItemWithTitle:_(@"Copy") action:@selector(copy:) keyEquivalent:@"c"];
-  [[m addItemWithTitle:_(@"Edit") action:NULL keyEquivalent:@""] setSubmenu:edit];
-  NSMenu *win = [[NSMenu alloc] initWithTitle:_(@"Windows")];
-  [win addItemWithTitle:_(@"Miniaturize Window") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
-  [win addItemWithTitle:_(@"Close Window") action:@selector(performClose:) keyEquivalent:@"w"];
-  [[m addItemWithTitle:_(@"Windows") action:NULL keyEquivalent:@""] setSubmenu:win];
-  [m addItemWithTitle:_(@"Hide") action:@selector(hide:) keyEquivalent:@"h"];
-  [m addItemWithTitle:_(@"Quit") action:@selector(terminate:) keyEquivalent:@"q"];
-  [NSApp setMainMenu:m];
+  NSMenu *view = [[NSMenu alloc] initWithTitle:_(@"View")];
+  [[view addItemWithTitle:_(@"Refresh") action:@selector(refresh:) keyEquivalent:@"r"] setTarget:self];
+  WGSetMainMenu(@[ view ]);
 }
 
 - (void)buildWindow

@@ -3,7 +3,7 @@ include $(GNUSTEP_MAKEFILES)/common.make
 
 APP_NAME = Olaireky
 Olaireky_OBJC_FILES = main.m Controller.m Service.m Cells.m \
-	../Common/Words.m ../Common/WGLocal.m ../Common/WGService.m ../Common/WGMessage.m
+	../Common/Words.m ../Common/WGLocal.m ../Common/WGMenu.m ../Common/WGService.m ../Common/WGMessage.m
 Olaireky_RESOURCE_FILES = Olaireky.png
 Olaireky_LANGUAGES = English Japanese
 Olaireky_LOCALIZED_RESOURCE_FILES = Localizable.strings

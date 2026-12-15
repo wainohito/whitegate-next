@@ -1,12 +1,6 @@
 /* Olaireky: the Japanese words (UTF-8). */
 
 /* Controller.m */
-"Info" = "情報";
-
-/* Controller.m */
-"Info Panel..." = "情報パネル…";
-
-/* Controller.m */
 "View" = "表示形式";
 
 /* Controller.m */
@@ -17,27 +11,6 @@
 
 /* Controller.m */
 "Refresh" = "更新";
-
-/* Controller.m */
-"Edit" = "編集";
-
-/* Controller.m */
-"Copy" = "コピー";
-
-/* Controller.m */
-"Windows" = "ウインドウ";
-
-/* Controller.m */
-"Miniaturize Window" = "しまう";
-
-/* Controller.m */
-"Close Window" = "閉じる";
-
-/* Controller.m */
-"Hide" = "隠す";
-
-/* Controller.m */
-"Quit" = "終了";
 
 /* Controller.m */
 "Last Hour" = "直近 1 時間";
@@ -156,6 +129,45 @@
 /* Controller.m */
 " (no fixed other end)" = "（相手を決めない通信）";
 
+/* WGMenu.m */
+"About %@" = "%@について";
+
+/* WGMenu.m */
+"Hide %@" = "%@を隠す";
+
+/* WGMenu.m */
+"Hide Others" = "ほかを隠す";
+
+/* WGMenu.m */
+"Show All" = "すべてを表示";
+
+/* WGMenu.m */
+"Quit %@" = "%@を終了";
+
+/* WGMenu.m */
+"Edit" = "編集";
+
+/* WGMenu.m */
+"Copy" = "コピー";
+
+/* WGMenu.m */
+"Select All" = "すべてを選択";
+
+/* WGMenu.m */
+"Window" = "ウインドウ";
+
+/* WGMenu.m */
+"Minimize" = "しまう";
+
+/* WGMenu.m */
+"Zoom" = "拡大／縮小";
+
+/* WGMenu.m */
+"Bring All to Front" = "すべてを手前に移動";
+
+/* WGMenu.m */
+"Close" = "閉じる";
+
 /* Words.m */
 "(unknown program)" = "（不明なプログラム）";
 
@@ -236,4 +248,3 @@
 
 /* Words.m */
 "the network of that address" = "そのアドレスのネットワークから";
-

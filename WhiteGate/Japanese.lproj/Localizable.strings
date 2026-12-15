@@ -60,7 +60,7 @@
 /* Ask.m */
 "It is shown as that service's answer, apart from WhiteGate's own explanations." = "選んだサービスの答えとして、WhiteGate 自身の説明とは分けて表示します。";
 
-/* Ask.m, Detail.m */
+/* Ask.m, Detail.m, WGMenu.m */
 "Close" = "閉じる";
 
 /* Ask.m */
@@ -109,34 +109,10 @@
 "No explanation yet: Ask an AI... finds out what it is, and WhiteGate remembers the answer." = "説明はまだありません。「AI に聞く…」で調べると、その答えを WhiteGate が覚えます。";
 
 /* Controller.m */
-"Info" = "情報";
-
-/* Controller.m */
-"Info Panel..." = "情報パネル…";
+"View" = "表示形式";
 
 /* Controller.m */
 "Refresh" = "更新";
-
-/* Controller.m */
-"Edit" = "編集";
-
-/* Controller.m */
-"Copy" = "コピー";
-
-/* Controller.m */
-"Windows" = "ウインドウ";
-
-/* Controller.m */
-"Miniaturize Window" = "しまう";
-
-/* Controller.m */
-"Close Window" = "閉じる";
-
-/* Controller.m */
-"Hide" = "隠す";
-
-/* Controller.m */
-"Quit" = "終了";
 
 /* Controller.m */
 "This end" = "こちら側";
@@ -246,6 +222,42 @@
 /* Detail.m */
 "Address" = "アドレス";
 
+/* WGMenu.m */
+"About %@" = "%@について";
+
+/* WGMenu.m */
+"Hide %@" = "%@を隠す";
+
+/* WGMenu.m */
+"Hide Others" = "ほかを隠す";
+
+/* WGMenu.m */
+"Show All" = "すべてを表示";
+
+/* WGMenu.m */
+"Quit %@" = "%@を終了";
+
+/* WGMenu.m */
+"Edit" = "編集";
+
+/* WGMenu.m */
+"Copy" = "コピー";
+
+/* WGMenu.m */
+"Select All" = "すべてを選択";
+
+/* WGMenu.m */
+"Window" = "ウインドウ";
+
+/* WGMenu.m */
+"Minimize" = "しまう";
+
+/* WGMenu.m */
+"Zoom" = "拡大／縮小";
+
+/* WGMenu.m */
+"Bring All to Front" = "すべてを手前に移動";
+
 /* Words.m */
 "(unknown program)" = "（不明なプログラム）";
 
@@ -326,4 +338,3 @@
 
 /* Words.m */
 "the network of that address" = "そのアドレスのネットワークから";
-
