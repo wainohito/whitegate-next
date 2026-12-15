@@ -44,11 +44,16 @@ static NSString *Script(void)
    * pid and execname are the sender's. UDP is summed in the kernel and
    * reported twice a second, so a busy sender costs one line. dtrace reads
    * the kernel's buffers (one per CPU) twice a second too: more often
-   * costs more than the rest of whitegated. */
+   * costs more than the rest of whitegated. The buffers are small: each is
+   * one per CPU, and DTrace's own sizes (4 MB) would hold about 250 MB of
+   * the kernel's memory on 16 CPUs for a few lines a second. */
   return [NSString stringWithFormat:@
     "#pragma D option quiet\n"
     "#pragma D option switchrate=2hz\n"
     "#pragma D option aggrate=2hz\n"
+    "#pragma D option bufsize=64k\n"
+    "#pragma D option aggsize=128k\n"
+    "#pragma D option dynvarsize=256k\n"
     "proc:::exec { self->path = stringof(args[0]); }\n"
     "proc:::exec-success /self->path != NULL/ {\n"
     "  printf(\"E\\t%%d\\t%%d\\t%%d\\t%%s\\t%%s\\t%%s\\n\", pid, ppid, uid, execname, self->path,\n"
