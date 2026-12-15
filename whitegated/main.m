@@ -48,6 +48,7 @@ int main(int argc, char **argv)
       NSLog(@"the traffic is not kept");
     if (!WGServerStart())
       return 1;
+    WGTraceStart();
     if (!WGFlowsStart())
       NSLog(@"no connections are seen: no interface could be watched");
     WGPFInit();
@@ -65,6 +66,7 @@ int main(int argc, char **argv)
     NSLog(@"quitting");
     WGServerStop();
     WGFlowsStop();
+    WGTraceStop();
     WGPFRemove();
     WGStoreSave();
   }

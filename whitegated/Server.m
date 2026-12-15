@@ -121,7 +121,9 @@ static NSArray *Sockets(BOOL listeners)
         }
         NSDictionary *proc = cache[@(s[i].sid)];
         if (!proc) {
-          WGProc *p = [WGProc forSocket:s[i].sid] ?: [WGProc unknownWithUID:s[i].uid];
+          WGProc *p = listeners ? [WGProc forSocket:s[i].sid] : WGProcOf(t, s[i].sid, s[i].uid, NO);
+          if (!p)
+            p = [WGProc unknownWithUID:s[i].uid];
           proc = [p plist];
           cache[@(s[i].sid)] = proc;
         }

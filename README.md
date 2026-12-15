@@ -50,6 +50,7 @@ sudo pkg delete olaireky whitegate
 ### 仕組み
 
 - whitegated は bpf（libpcap）でパケットのヘッダーだけを見て、ソケット（sysctl の net.inet.*.pcblist と kern.file）からそのプログラムを調べます。名前は、受け取った DNS の答えから付けます。
+- すぐ終わるプログラム（DNS の問い合わせ、host、fetch、スクリプトの中の curl など）は、調べに行く前にいなくなります。そのため、whitegated は DTrace（NextBSD のカーネルに含まれる）で、送ったその時のプロセスと、起動したプログラムのファイルを受け取っています。外からの接続は、それを待っていたサービス（sshd など）のものとして記録します。
 - アプリとは Unix ソケット /var/run/whitegate.sock を通して話します。メッセージは、4 バイトの長さとプロパティリスト（Common/WGMessage.h）です。読むのは誰でもできます（管理者でない人には自分のプログラムの通信量だけ）。変更できるのは root か、WhiteGate 自身のウィンドウかメニューバーから操作する管理者（wheel）だけです。
 - 記録はプロパティリスト（log.plist、notes.plist、inbound.plist、settings.plist）と SQLite（traffic.sqlite）です。
 - 依存するのは GNUstep、libpcap（OS に含まれる）、sqlite3 だけです。
@@ -106,6 +107,7 @@ sudo pkg delete olaireky whitegate
 ### How it works
 
 - whitegated reads only the headers of the packets (bpf, through libpcap), and finds the program from the sockets (sysctl net.inet.*.pcblist and kern.file). Names come from the DNS answers the computer receives.
+- A short program (a DNS question, host, fetch, a script's curl) is gone before whitegated looks, so whitegated also hears from DTrace (part of NextBSD's kernel) which process sent, at that moment, and which file each program started from. A connection from outside is recorded as the service's that waited for it (sshd and so on).
 - The applications talk to it over the Unix socket /var/run/whitegate.sock. A message is 4 bytes of length and a property list (Common/WGMessage.h). Anyone may read; someone who is not an administrator sees the traffic of their own programs only. Only root, or an administrator (wheel) in WhiteGate's own window or menu bar item, may change anything.
 - The records are property lists (log.plist, notes.plist, inbound.plist, settings.plist) and SQLite (traffic.sqlite).
 - It needs only GNUstep, libpcap (part of the system) and sqlite3.

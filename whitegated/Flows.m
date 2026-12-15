@@ -34,7 +34,7 @@
 #define IDLE_SECS 120
 #define HEAD_SNAP 160
 #define DNS_SNAP 4096
-#define NAME_TRIES 8
+#define NAME_TRIES 16 /* 2.4 s: DTrace tells within a second (Trace.m) */
 #define NAME_RETRY 0.15
 
 /* One connection. */
@@ -123,20 +123,18 @@ static BOOL Serving(uint8_t proto, uint16_t port)
   return NO;
 }
 
-/* The program of a connection: the process holding its socket. NO while
- * there is none yet: a connection from outside has no socket of its own
- * until the handshake is done, and none held by a process until the
- * service accepts it. last: settle for unknown. */
+/* The program of a connection (WGProcOf): the service it came to, the
+ * process holding its socket, or the one DTrace saw send. NO while there
+ * is none yet: DTrace tells a moment after the packet. last: settle for
+ * unknown. */
 static BOOL NameFlow(WGFlow *f, BOOL last)
 {
   uint32_t sid = 0;
   uid_t uid = 0;
   const BOOL found = WGSockLookup(&f->t, &sid, &uid);
-  WGProc *p = found ? [WGProc forSocket:sid] : nil;
-  if (!p && !last)
-    return NO;
+  WGProc *p = WGProcOf(&f->t, found ? sid : 0, uid, last);
   if (!p)
-    p = [WGProc unknownWithUID:sid ? (int64_t)uid : -1];
+    return NO;
   f->proc = p;
   if (!f->host && f->out)
     f->host = WGDNSName(f->t.family, f->t.remote);

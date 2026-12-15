@@ -3,7 +3,8 @@
  * whitegated notes which program opens which connection, to where, and
  * how much it carries; which programs wait for connections; and keeps
  * who may connect from outside (pf). It stops nothing going out: the
- * kernel has no way to hold a connection while someone is asked. Started
+ * kernel has no way to hold a connection while someone is asked
+ * (nextbsd/nextbsd-kernel#475). Started
  * by launchd as root; asked by WhiteGate's programs over a Unix socket
  * (Server.m, ../Common/WGMessage.h). */
 #import <Foundation/Foundation.h>
@@ -56,6 +57,9 @@ int64_t WGMonotonic(void);
 @property (nonatomic, copy) NSString *desktop, *name, *nameJa, *icon;
 @property (nonatomic) BOOL browser;
 + (WGProc *)forPID:(int)pid;
+/* From what is known of a process that may have ended (Trace.m). */
++ (WGProc *)withPID:(int)pid exe:(NSString *)exe argv:(NSArray *)argv uid:(int64_t)uid ppid:(int)ppid
+               comm:(NSString *)comm;
 + (WGProc *)forSocket:(uint32_t)sid;
 /* A stand-in: "(system)" or "(unknown)". */
 + (WGProc *)unknownWithUID:(int64_t)uid;
@@ -64,6 +68,16 @@ int64_t WGMonotonic(void);
 - (NSMutableDictionary *)plist;
 @end
 NSString *WGExeOfPID(int pid);
+/* The program of a connection: the service it came to, the process holding
+ * its socket (sid, 0 if none), the one DTrace saw send, or the DHCP client.
+ * nil if none yet; with last, a stand-in instead. */
+WGProc *WGProcOf(const WGTuple *t, uint32_t sid, uid_t uid, BOOL last);
+
+/* --- Trace.m: who sends, as it happens (dtrace) --- */
+void WGTraceStart(void);
+void WGTraceStop(void);
+/* The program DTrace saw open this connection from here, or nil. */
+WGProc *WGTraceProc(const WGTuple *t);
 
 /* --- AppInfo.m: what to call a program --- */
 void WGAppInfoInit(void);
