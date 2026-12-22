@@ -110,9 +110,9 @@
   [_table reloadData];
   NSUInteger at = NSNotFound;
   if (key)
-    at = [_rows indexOfObjectPassingTest:^BOOL(id r, NSUInteger i, BOOL *stop) {
-      return [r[@"key"] isEqual:key];
-    }];
+    for (NSUInteger i = 0; i < [_rows count] && at == NSNotFound; i++)
+      if ([_rows[i][@"key"] isEqual:key])
+        at = i;
   if (at != NSNotFound)
     [_table selectRow:at byExtendingSelection:NO];
   else

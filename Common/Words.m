@@ -17,6 +17,13 @@ static NSString *Str(id v)
   return [v isKindOfClass:[NSString class]] ? v : nil;
 }
 
+/* The most sent and received first. */
+static NSInteger MostFirst(id a, id b, void *ctx)
+{
+  long long x = [Words total:a], y = [Words total:b];
+  return x > y ? NSOrderedAscending : x < y ? NSOrderedDescending : NSOrderedSame;
+}
+
 @implementation Words
 
 + (long long)num:(id)v
@@ -120,10 +127,7 @@ static NSString *Str(id v)
       [out addObject:p];
     }
   }
-  return [out sortedArrayUsingComparator:^NSComparisonResult(id a, id b) {
-    long long x = [Words total:a], y = [Words total:b];
-    return x > y ? NSOrderedAscending : x < y ? NSOrderedDescending : NSOrderedSame;
-  }];
+  return [out sortedArrayUsingFunction:MostFirst context:NULL];
 }
 
 /* Where the other end is, drawn: a globe, a house, a screen, a question mark. */

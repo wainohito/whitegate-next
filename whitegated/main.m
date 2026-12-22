@@ -1,6 +1,7 @@
 /* whitegated: started by launchd as root
  * (/Local/Library/LaunchDaemons/org.whitegate.daemon.plist). */
 #import "WG.h"
+#import "WGTimeZone.h"
 
 #include <signal.h>
 #include <stdlib.h>
@@ -29,6 +30,7 @@ static void OnSignal(int sig)
 
 int main(int argc, char **argv)
 {
+  WGTimeZoneFromSystem();
   @autoreleasepool {
     if (geteuid() != 0) {
       fprintf(stderr, "whitegated: runs as root (launchd starts it)\n");
@@ -54,7 +56,10 @@ int main(int argc, char **argv)
     WGPFInit();
     WGDivertInit();
     WGPFApply();
-    NSLog(@"WhiteGate %s: %@ mode", WG_VERSION, WGMode());
+    /* The mode as WhiteGate's window names it. */
+    NSString *m = [WGMode() isEqual:@"off"] ? @"off" : WGDivertMode();
+    NSLog(@"WhiteGate %s: %@ mode", WG_VERSION,
+          @{ @"off" : @"off", @"log" : @"log only", @"normal" : @"protect", @"hard" : @"strict" }[m] ?: m);
     NSTimer *tick = [NSTimer scheduledTimerWithTimeInterval:1 target:[WGMain class] selector:@selector(tick:)
                                                    userInfo:nil repeats:YES];
     NSRunLoop *rl = [NSRunLoop currentRunLoop];

@@ -19,6 +19,7 @@
  *                                          answer as a property list) */
 #import <Foundation/Foundation.h>
 #import "WGService.h"
+#import "WGTimeZone.h"
 
 #include <locale.h>
 #include <stdio.h>
@@ -285,6 +286,7 @@ static void Usage(void)
 
 int main(int argc, char **argv)
 {
+  WGTimeZoneFromSystem();
   @autoreleasepool {
     setlocale(LC_ALL, "");
     if (argc < 2)

@@ -122,6 +122,34 @@ static long long Num(id v)
   return [Words num:v];
 }
 
+/* Orders for sorting (functions: GNUstep marks the block-taking sorts as
+ * not portable). */
+static NSInteger NewestFirst(id a, id b, void *ctx)
+{
+  long long x = Num(a[@"last"]), y = Num(b[@"last"]);
+  return x > y ? NSOrderedAscending : x < y ? NSOrderedDescending : NSOrderedSame;
+}
+
+static NSInteger ByName(id x, id y, void *ctx)
+{
+  return [x[@"name"] localizedCaseInsensitiveCompare:y[@"name"]];
+}
+
+/* A program's listeners: by port, then address. */
+static NSInteger ByPortAddress(id x, id y, void *ctx)
+{
+  long long p = Num(x[@"lport"]), q = Num(y[@"lport"]);
+  return p < q ? NSOrderedAscending : p > q ? NSOrderedDescending
+                                             : [Str(x[@"local"]) ?: @"" compare:Str(y[@"local"]) ?: @""];
+}
+
+/* Rows of programs waiting: by their first port, then name. */
+static NSInteger ByPortName(id x, id y, void *ctx)
+{
+  long long p = [x[@"lport"] longLongValue], q = [y[@"lport"] longLongValue];
+  return p < q ? NSOrderedAscending : p > q ? NSOrderedDescending : [x[@"name"] compare:y[@"name"]];
+}
+
 /* The programs of the record, newest first: each with what it is, the
  * places it connected to and who ran it (uids). One program, whoever ran
  * it. */
@@ -158,15 +186,11 @@ static NSArray *Programs(NSArray *log)
     if (Num(e[@"last"]) > Num(p[@"last"]))
       p[@"last"] = e[@"last"];
   }
-  NSComparator newest = ^NSComparisonResult(id a, id b) {
-    long long x = Num(a[@"last"]), y = Num(b[@"last"]);
-    return x > y ? NSOrderedAscending : x < y ? NSOrderedDescending : NSOrderedSame;
-  };
   for (NSMutableDictionary *p in order) {
-    p[@"entries"] = [p[@"entries"] sortedArrayUsingComparator:newest];
+    p[@"entries"] = [p[@"entries"] sortedArrayUsingFunction:NewestFirst context:NULL];
     p[@"uids"] = [p[@"uids"] sortedArrayUsingSelector:@selector(compare:)];
   }
-  return [order sortedArrayUsingComparator:newest];
+  return [order sortedArrayUsingFunction:NewestFirst context:NULL];
 }
 
 @interface ProgramsTab : NSObject
@@ -858,9 +882,7 @@ static NSArray *Verdicts(void)
                        @"port" : [Words port:port proto:Str(c[@"proto"])],
                        @"local" : [NSString stringWithFormat:@"%@ %lld", Str(c[@"local"]) ?: @"", Num(c[@"lport"])] }];
   }
-  return [rows sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {
-    return [x[@"name"] localizedCaseInsensitiveCompare:y[@"name"]];
-  }];
+  return [rows sortedArrayUsingFunction:ByName context:NULL];
 }
 
 /* How far a listener reaches: 0 this computer only, 1 the network of
@@ -894,11 +916,7 @@ static int Reach(NSString *local)
   NSMutableArray *rows = [NSMutableArray array];
   NSMutableDictionary *details = [NSMutableDictionary dictionary];
   for (NSString *app in byApp) {
-    NSArray *mine = [byApp[app] sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {
-      long long p = Num(x[@"lport"]), q = Num(y[@"lport"]);
-      return p < q ? NSOrderedAscending : p > q ? NSOrderedDescending
-                                                 : [Str(x[@"local"]) ?: @"" compare:Str(y[@"local"]) ?: @""];
-    }];
+    NSArray *mine = [byApp[app] sortedArrayUsingFunction:ByPortAddress context:NULL];
     NSMutableArray *ports = [NSMutableArray array], *detail = [NSMutableArray array];
     NSMutableSet *seen = [NSMutableSet set];
     int reach = 0;
@@ -950,10 +968,7 @@ static int Reach(NSString *local)
                        @"acceptIndex" : choosable ? @([self acceptIndexOf:l]) : [NSNull null] }];
   }
   listenersOf = details;
-  return [rows sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {
-    long long p = [x[@"lport"] longLongValue], q = [y[@"lport"] longLongValue];
-    return p < q ? NSOrderedAscending : p > q ? NSOrderedDescending : [x[@"name"] compare:y[@"name"]];
-  }];
+  return [rows sortedArrayUsingFunction:ByPortName context:NULL];
 }
 
 /* The ports and addresses of the chosen program, under the list. */
