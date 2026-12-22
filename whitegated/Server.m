@@ -159,7 +159,11 @@ static NSDictionary *Status(void)
   o[@"version"] = @WG_VERSION;
   /* What this whitegated can do, for the programs that use it. */
   o[@"api"] = @3;
-  o[@"features"] = WGTrafficReady() ? @[ @"traffic" ] : @[];
+  NSMutableArray *features = [NSMutableArray array];
+  if (WGTrafficReady())
+    [features addObject:@"traffic"];
+  [features addObject:@"outbound"];
+  o[@"features"] = features;
   o[@"usage"] = WGFlowsUsage();
   return o;
 }
@@ -183,7 +187,8 @@ static NSDictionary *Answer(NSDictionary *request, uid_t uid, int pid)
   NSArray *args = [request[@"args"] isKindOfClass:[NSArray class]] ? request[@"args"] : @[];
   static NSSet *changes;
   if (!changes)
-    changes = [NSSet setWithObjects:@"ClearLog", @"SetEnabled", @"SetInbound", @"SetInboundRule", @"SaveNote", nil];
+    changes = [NSSet setWithObjects:@"ClearLog", @"SetEnabled", @"SetInbound", @"SetInboundRule", @"SaveNote",
+                                       @"SetOutbound", @"SetOutboundRule", nil];
   if ([changes containsObject:m] && uid != 0 && !(WGAdministrator(uid) && TrustedProgram(pid)))
     return Error(@"NotAllowed", @"Only an administrator, in WhiteGate's own window or with sudo, can change WhiteGate.");
 
@@ -199,6 +204,15 @@ static NSDictionary *Answer(NSDictionary *request, uid_t uid, int pid)
     result = WGNotesAll();
   } else if ([m isEqual:@"GetInbound"]) {
     result = WGPFState(WGAdministrator(uid));
+  } else if ([m isEqual:@"GetOutbound"]) {
+    result = WGDivertState();
+  } else if ([m isEqual:@"AskOutbound"]) {
+    /* WhiteGate's window, open for an administrator: new programs are
+     * held while it asks. Anyone else just reads the questions. */
+    if (uid == 0 || (WGAdministrator(uid) && TrustedProgram(pid)))
+      result = WGDivertAsk();
+    else
+      result = @[];
   } else if ([m isEqual:@"GetTraffic"] || [m isEqual:@"GetTrafficSeries"]) {
     /* (since, until?, top?, step?, by?, app?, where?): the totals, or
      * the bytes over time. Only the asker's own programs, unless an
@@ -229,6 +243,19 @@ static NSDictionary *Answer(NSDictionary *request, uid_t uid, int pid)
     NSString *app = Arg(args, 0, [NSString class]), *accept = Arg(args, 1, [NSString class]);
     NSNumber *minutes = Arg(args, 2, [NSNumber class]);
     if (app && accept && WGPFSetRule(app, accept, (unsigned)MAX([minutes intValue], 0), &error))
+      result = @YES;
+  } else if ([m isEqual:@"SetOutbound"]) {
+    NSNumber *b = Arg(args, 0, [NSNumber class]);
+    if (b) {
+      if (WGDivertSetOn([b boolValue]))
+        result = @YES;
+      else
+        error = WGDivertState()[@"problem"] ?: @"connections going out cannot be stopped here";
+      NSLog(@"outbound rules %@ (uid %u)", [b boolValue] ? @"on" : @"off", uid);
+    }
+  } else if ([m isEqual:@"SetOutboundRule"]) {
+    NSString *app = Arg(args, 0, [NSString class]), *verdict = Arg(args, 1, [NSString class]);
+    if (app && verdict && WGDivertSetRule(app, verdict, &error))
       result = @YES;
   } else if ([m isEqual:@"SaveNote"]) {
     NSString *app = Arg(args, 0, [NSString class]), *answer = Arg(args, 1, [NSString class]),

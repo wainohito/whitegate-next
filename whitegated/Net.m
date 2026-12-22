@@ -88,6 +88,12 @@ void WGTupleFill(WGTuple *t, const uint8_t *src, const uint8_t *dst, const uint8
   t->rport = out ? dport : sport;
 }
 
+void WGClearScope(int family, uint8_t *addr)
+{
+  if (family == AF_INET6 && addr[0] == 0xfe && (addr[1] & 0xc0) == 0x80)
+    addr[2] = addr[3] = 0;
+}
+
 int64_t WGNow(void)
 {
   return (int64_t)time(NULL);

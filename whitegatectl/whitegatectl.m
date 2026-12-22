@@ -9,6 +9,9 @@
  *   whitegatectl inbound                   who may connect from outside
  *   whitegatectl inbound on | off
  *   whitegatectl inbound PROGRAM any|lan|none [MINUTES]
+ *   whitegatectl outbound                  which programs may connect out
+ *   whitegatectl outbound on | off         (needs divert(4) in the kernel)
+ *   whitegatectl outbound PROGRAM allow|deny|ask
  *   whitegatectl call METHOD [ARG...]      ask whitegated anything (its
  *                                          answer as a property list) */
 #import <Foundation/Foundation.h>
@@ -188,6 +191,42 @@ static void Inbound(int argc, char **argv)
   }
 }
 
+static void Outbound(int argc, char **argv)
+{
+  if (argc == 3 && (strcmp(argv[2], "on") == 0 || strcmp(argv[2], "off") == 0)) {
+    Call(@"SetOutbound", @[ @(strcmp(argv[2], "on") == 0) ]);
+    Print(strcmp(argv[2], "on") == 0 ? @"Outbound rules on." : @"Outbound rules off.");
+    return;
+  }
+  if (argc == 4) {
+    NSString *app = [NSString stringWithUTF8String:argv[2]];
+    Call(@"SetOutboundRule", @[ app, [NSString stringWithUTF8String:argv[3]] ]);
+    Print([NSString stringWithFormat:@"%@: %s.", app, argv[3]]);
+    return;
+  }
+  NSDictionary *o = Call(@"GetOutbound", nil);
+  Print([o[@"on"] boolValue] ? @"Outbound rules: on" : @"Outbound rules: off");
+  if (o[@"problem"])
+    Print([NSString stringWithFormat:@"  not working: %@", o[@"problem"]]);
+  NSDictionary *apps = o[@"apps"];
+  for (NSString *app in [[apps allKeys] sortedArrayUsingSelector:@selector(compare:)])
+    Print([NSString stringWithFormat:@"  %@ %@", Fit(app, 48), [apps[app] isEqual:@"allow"] ? @"may connect" : @"refused"]);
+  NSArray *qs = o[@"questions"];
+  for (NSDictionary *q in qs)
+    Print([NSString stringWithFormat:@"  waiting for an answer: %@ to %@ port %@", q[@"app"], q[@"host"] ?: q[@"ip"],
+                                     q[@"port"]]);
+  NSArray *recent = o[@"recent"];
+  if ([recent count])
+    Print(@"\nLast decided:");
+  for (NSUInteger i = 0; i < [recent count] && i < 15; i++) {
+    NSDictionary *r = recent[i];
+    Print([NSString stringWithFormat:@"  %@ %@ %@ %@ port %@/%@ (%@)", Clock([r[@"time"] longLongValue]),
+                                     [r[@"verdict"] isEqual:@"allow"] ? @"allowed" : @"REFUSED", Fit(r[@"app"] ?: @"?", 32),
+                                     r[@"query"] ? [NSString stringWithFormat:@"%@ (DNS: %@)", r[@"ip"], r[@"query"]] : (r[@"host"] ?: r[@"ip"]),
+                                     r[@"port"], r[@"proto"], r[@"why"]]);
+  }
+}
+
 /* An argument as a property list: 12, true, false, or text. */
 static id ArgOf(const char *a)
 {
@@ -208,6 +247,7 @@ static void Usage(void)
                   "       whitegatectl on | off\n"
                   "       whitegatectl traffic [1h|24h|7d|30d] [apps|hosts] [--inside]\n"
                   "       whitegatectl inbound [on | off | PROGRAM any|lan|none [MINUTES]]\n"
+                  "       whitegatectl outbound [on | off | PROGRAM allow|deny|ask]\n"
                   "       whitegatectl call METHOD [ARG...]\n");
   exit(2);
 }
@@ -228,6 +268,8 @@ int main(int argc, char **argv)
       Traffic(argc, argv);
     } else if (strcmp(cmd, "inbound") == 0) {
       Inbound(argc, argv);
+    } else if (strcmp(cmd, "outbound") == 0) {
+      Outbound(argc, argv);
     } else if (strcmp(cmd, "call") == 0 && argc >= 3) {
       NSMutableArray *args = [NSMutableArray array];
       for (int i = 3; i < argc; i++)

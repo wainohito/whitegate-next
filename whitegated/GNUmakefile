@@ -4,7 +4,7 @@ include $(GNUSTEP_MAKEFILES)/common.make
 
 TOOL_NAME = whitegated
 whitegated_OBJC_FILES = main.m Net.m DNS.m State.m Proc.m AppInfo.m Sock.m Store.m Notes.m \
-	Traffic.m Flows.m Trace.m PF.m Server.m ../Common/WGMessage.m
+	Traffic.m Flows.m Trace.m PF.m Divert.m Server.m ../Common/WGMessage.m
 whitegated_INCLUDE_DIRS = -I../Common -I/usr/local/include
 whitegated_OBJCFLAGS = -fobjc-arc -Wall -DWG_VERSION=\"$(WG_VERSION)\"
 whitegated_LIB_DIRS = -L/usr/local/lib

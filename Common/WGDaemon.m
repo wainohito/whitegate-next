@@ -73,6 +73,11 @@
   [self call:@"SetInboundRule" args:@[ app, accept, @(minutes) ] done:done];
 }
 
+- (void)setOutboundRule:(NSString *)app verdict:(NSString *)verdict done:(void (^)(NSString *error))done
+{
+  [self call:@"SetOutboundRule" args:@[ app, verdict ] done:done];
+}
+
 - (void)saveNote:(NSString *)app answer:(NSString *)answer source:(NSString *)source
             done:(void (^)(NSString *error))done
 {

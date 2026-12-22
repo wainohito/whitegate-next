@@ -26,7 +26,11 @@
  * refused until someone chooses. */
 #import "WG.h"
 
+#include <fcntl.h>
 #include <ifaddrs.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -101,37 +105,87 @@ static void Load(void)
 
 /* Runs pfctl with args, input on its standard input; its exit status, and
  * what it wrote: on standard output when outText is asked for, else on
- * standard error (only one is read, so neither can fill and hang it). */
+ * standard error (only one is read, so neither can fill and hang it).
+ * Waited for here, not with NSTask: its waitUntilExit looks at the child
+ * every 0.1 s and runs the run loop meanwhile, so a new connection going
+ * out would wait up to that long for its rule, and the divert socket
+ * would be read again inside it. */
 static int Pfctl(NSString *input, NSArray *args, NSString **outText, NSString **errText)
 {
-  NSTask *task = [NSTask new];
-  [task setLaunchPath:PFCTL];
-  [task setArguments:args];
-  NSPipe *in = [NSPipe pipe], *read = [NSPipe pipe];
-  NSFileHandle *null = [NSFileHandle fileHandleWithNullDevice];
-  [task setStandardInput:in];
-  [task setStandardOutput:outText ? (id)read : (id)null];
-  [task setStandardError:outText ? (id)null : (id)read];
-  @try {
-    [task launch];
-  } @catch (NSException *e) {
-    if (errText)
-      *errText = [e reason];
-    if (outText)
-      *outText = @"";
+  if (outText)
+    *outText = @"";
+  int in[2], out[2];
+  if (pipe(in) < 0)
+    return -1;
+  if (pipe(out) < 0) {
+    close(in[0]);
+    close(in[1]);
     return -1;
   }
-  if (input)
-    [[in fileHandleForWriting] writeData:[input dataUsingEncoding:NSUTF8StringEncoding]];
-  [[in fileHandleForWriting] closeFile];
-  NSData *data = [[read fileHandleForReading] readDataToEndOfFile];
-  [task waitUntilExit];
+  const char *argv[[args count] + 2];
+  argv[0] = [PFCTL fileSystemRepresentation];
+  for (NSUInteger i = 0; i < [args count]; i++)
+    argv[i + 1] = [args[i] UTF8String];
+  argv[[args count] + 1] = NULL;
+  posix_spawn_file_actions_t fa;
+  posix_spawn_file_actions_init(&fa);
+  posix_spawn_file_actions_adddup2(&fa, in[0], 0);
+  posix_spawn_file_actions_adddup2(&fa, out[1], outText ? 1 : 2);
+  posix_spawn_file_actions_addopen(&fa, outText ? 2 : 1, "/dev/null", O_WRONLY, 0);
+  posix_spawn_file_actions_addclose(&fa, in[1]);
+  posix_spawn_file_actions_addclose(&fa, out[0]);
+  pid_t pid;
+  extern char **environ;
+  const int err = posix_spawn(&pid, argv[0], &fa, NULL, (char *const *)argv, environ);
+  posix_spawn_file_actions_destroy(&fa);
+  close(in[0]);
+  close(out[1]);
+  if (err) {
+    close(in[1]);
+    close(out[0]);
+    if (errText)
+      *errText = [NSString stringWithFormat:@"pfctl could not start: %s", strerror(err)];
+    return -1;
+  }
+  /* (pfctl reads all its input before it says anything.) */
+  NSData *inData = [input dataUsingEncoding:NSUTF8StringEncoding];
+  const uint8_t *p = [inData bytes];
+  for (size_t left = [inData length]; left > 0;) {
+    const ssize_t n = write(in[1], p, left);
+    if (n < 0 && errno == EINTR)
+      continue;
+    if (n <= 0)
+      break;
+    p += n;
+    left -= (size_t)n;
+  }
+  close(in[1]);
+  NSMutableData *data = [NSMutableData data];
+  uint8_t buf[16384];
+  for (;;) {
+    const ssize_t n = read(out[0], buf, sizeof(buf));
+    if (n < 0 && errno == EINTR)
+      continue;
+    if (n <= 0)
+      break;
+    [data appendBytes:buf length:(NSUInteger)n];
+  }
+  close(out[0]);
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+    ;
   NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"";
   if (outText)
     *outText = text;
   else if (errText)
     *errText = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-  return [task terminationStatus];
+  return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+/* For Divert.m: pfctl with input; its status, and what it said wrong. */
+int WGPfctlRun(NSString *input, NSArray *args, NSString **errText)
+{
+  return Pfctl(input, args, NULL, errText);
 }
 
 static BOOL PFEnabled(void)
@@ -257,7 +311,8 @@ static NSString *ListOf(NSArray *items, NSString *sep)
 }
 
 /* The anchor's rules, from what each waiting port gets: when programs share
- * a port, the most open of theirs. */
+ * a port, the most open of theirs. With the rules for going out (Divert.m)
+ * when they are on. */
 static NSString *Ruleset(NSArray *ws)
 {
   NSMutableDictionary *ports = [NSMutableDictionary dictionary]; /* "22/tcp" -> accept */
@@ -279,6 +334,7 @@ static NSString *Ruleset(NSArray *ws)
    * state), so that the answers pass even to a port that waits: ntpd asks
    * from 123, and the time servers answer to 123. */
   [s appendFormat:@"pass out on %@ all keep state\n", onIfs];
+  [s appendString:WGDivertRules(onIfs)];
   for (NSString *proto in @[ @"tcp", @"udp" ]) {
     NSString *flags = [proto isEqual:@"tcp"] ? @" flags S/SA" : @"";
     for (int pass = 1; pass >= 0; pass--) {
@@ -338,7 +394,7 @@ BOOL WGPFApply(void)
   if (!services)
     return YES; /* before WGPFInit */
   BOOL changed = Expire();
-  if (!on) {
+  if (!on && !WGDivertWanted()) {
     if (changed)
       Save();
     if (loaded)
@@ -346,7 +402,8 @@ BOOL WGPFApply(void)
     SetProblem(nil);
     return YES;
   }
-  NSArray *ws = Waiting();
+  /* Only going out managed: nothing refused coming in. */
+  NSArray *ws = on ? Waiting() : @[];
   /* New programs waiting: refused until someone chooses. */
   for (NSDictionary *w in ws) {
     if (!services[w[@"app"]] && ![AlwaysOpen() containsObject:w[@"port"]]) {

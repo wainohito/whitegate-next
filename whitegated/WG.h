@@ -2,9 +2,8 @@
  *
  * whitegated notes which program opens which connection, to where, and
  * how much it carries; which programs wait for connections; and keeps
- * who may connect from outside (pf). It stops nothing going out: the
- * kernel has no way to hold a connection while someone is asked
- * (nextbsd/nextbsd-kernel#475). Started
+ * who may connect from outside (pf); and, with divert(4) in the kernel
+ * (nextbsd-kernel#475), which programs may connect out. Started
  * by launchd as root; asked by WhiteGate's programs over a Unix socket
  * (Server.m, ../Common/WGMessage.h). */
 #import <Foundation/Foundation.h>
@@ -39,6 +38,8 @@ NSString *WGAddrString(int family, const uint8_t *addr);
 BOOL WGAddrIsLoopback(int family, const uint8_t *addr);
 BOOL WGAddrIsLAN(int family, const uint8_t *addr);
 BOOL WGAddrIsAny(int family, const uint8_t *addr);
+/* A link-local IPv6 address without the interface the kernel puts in it. */
+void WGClearScope(int family, uint8_t *addr);
 NSString *WGProtoName(uint8_t proto);
 BOOL WGParsePacket(const uint8_t *p, int len, WGTuple *t, const uint8_t **l4, int *l4len,
                    const uint8_t **src, const uint8_t **dst);
@@ -146,6 +147,19 @@ void WGPFRemove(void);
 NSDictionary *WGPFState(BOOL admin);
 void WGPFSetOn(BOOL on);
 BOOL WGPFSetRule(NSString *app, NSString *accept, unsigned minutes, NSString **error);
+
+/* --- Divert.m: which programs may connect out (divert(4)) --- */
+void WGDivertInit(void);
+void WGDivertStop(void);
+/* The anchor's rules that divert new connections going out, or "". */
+NSString *WGDivertRules(NSString *onIfs);
+BOOL WGDivertWanted(void);
+BOOL WGDivertSetOn(BOOL on);
+/* allow, deny, or ask (the choice forgotten). */
+BOOL WGDivertSetRule(NSString *app, NSString *verdict, NSString **error);
+NSDictionary *WGDivertState(void);
+/* WhiteGate's window asks: the questions waiting for an answer. */
+NSArray *WGDivertAsk(void);
 
 /* --- Server.m: the socket WhiteGate's programs ask on --- */
 BOOL WGServerStart(void);

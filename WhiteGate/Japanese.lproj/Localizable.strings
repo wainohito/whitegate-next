@@ -344,3 +344,26 @@
 
 /* Words.m */
 ", " = "、";
+
+/* Controller.m: connections going out */
+"%@ wants to connect to %@." = "%@ が %@ に接続しようとしています。";
+
+"%@ wants to look up %@." = "%@ が %@ を調べようとしています。";
+
+"A DNS question to %@ (port 53), %@." = "%@ への DNS の問い合わせ（ポート 53）、%@。";
+
+"Port %@ (%@), %@." = "ポート %@（%@）、%@。";
+
+"%@ (through %@)" = "%@（%@ を通して）";
+
+"%@\nThe program: %@\n\nWhiteGate remembers the answer for this program (sudo whitegatectl outbound changes it)." = "%@\nプログラム：%@\n\nこの答えは、このプログラムについて WhiteGate が覚えておきます（sudo whitegatectl outbound で変えられます）。";
+
+"on the local network" = "ローカルネットワーク上";
+
+"on the Internet" = "インターネット上";
+
+"Allow" = "許可";
+
+"Refuse" = "拒否";
+
+"recording, and asking which programs may connect out" = "記録し、外へ接続するプログラムを確かめます";

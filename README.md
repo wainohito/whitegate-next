@@ -12,7 +12,26 @@
 - **whitegated**：記録を取るサービス（launchd が root で起動します）。
 - **whitegatectl**：コマンドラインから（SSH でログインしているときなど）。
 
-外へ出ていく通信は止めません（記録するだけです）。外からの接続は、選んだプログラムだけを受け付けられます。
+外からの接続は、選んだプログラムだけを受け付けられます。外へ出ていく通信は、ふだんは記録するだけです。
+
+### 外へ出ていく通信をプログラムごとに許可する
+
+カーネルに divert ソケット（`options IPDIVERT`、[nextbsd-kernel#475](https://github.com/nextbsd/nextbsd-kernel/issues/475)）があれば、外へ接続しようとするプログラムを、プログラムごとに許可・拒否できます。
+
+```sh
+sudo whitegatectl outbound on                         # 有効にする
+sudo whitegatectl outbound /Local/Applications/Browser.app deny   # 拒否する
+sudo whitegatectl outbound /usr/bin/fetch allow       # 許可する
+sudo whitegatectl outbound /usr/bin/fetch ask         # 次に接続するとき尋ねる
+whitegatectl outbound                                 # 決めたことと最近の判断
+```
+
+- まだ決めていないプログラムが接続しようとすると、WhiteGate が「許可」「拒否」を尋ねます。答えはプログラムごとに記録されます。
+- WhiteGate が開いていないとき、まだ決めていないプログラムは許可されます（尋ねる相手がいないため）。システムのプログラム（uid 1000 未満のもの、サービス）は許可されます。
+- 拒否した TCP 接続はすぐ「接続を拒否されました」になり、UDP は ICMP の到達不能で知らされます。
+- 判断するのは各接続の最初のパケットだけです。そのあとは pf の状態として流れ、whitegated は通りません。
+
+このカーネルに divert ソケットがないときは、`whitegatectl outbound` がそう表示し、通信には何もしません。
 
 ### 入れ方
 
@@ -37,7 +56,7 @@ gmake && sudo -E gmake install
 
 入れただけでは pf は有効になりません。WhiteGate の「外からの受け付け」タブで「管理する…」を選びます。
 
-**パッケージで**：`sh package.sh` で whitegate-VERSION-gershwin.pkg ができます。`sudo pkg add` で入れると、最初の 1 回は外からの受け付けの管理（pf）が有効になります。
+**パッケージで**：`sh package.sh` で whitegate-VERSION-nextbsd-desktop.pkg（NextBSD Desktop で作ったとき）か whitegate-VERSION-gershwin.pkg（Gershwin で作ったとき）ができます。`sudo pkg add` で入れると、最初の 1 回は外からの受け付けの管理（pf）が有効になります。
 
 ### 以前の版から
 
@@ -69,7 +88,26 @@ Network visibility tools for [Gershwin](https://github.com/gershwin-desktop) (Ne
 - **whitegated**: the service that keeps the record (launchd starts it as root).
 - **whitegatectl**: the same from the command line (over SSH, say).
 
-Connections going out are recorded, not stopped. Connections coming in can be limited to the programs you choose.
+Connections coming in can be limited to the programs you choose. Connections going out are recorded, and normally not stopped.
+
+### Choosing which programs may connect out
+
+With a kernel that has divert sockets (`options IPDIVERT`, [nextbsd-kernel#475](https://github.com/nextbsd/nextbsd-kernel/issues/475)), WhiteGate can allow or refuse connections going out, per program.
+
+```sh
+sudo whitegatectl outbound on                         # turn it on
+sudo whitegatectl outbound /Local/Applications/Browser.app deny   # refuse
+sudo whitegatectl outbound /usr/bin/fetch allow       # allow
+sudo whitegatectl outbound /usr/bin/fetch ask         # ask the next time
+whitegatectl outbound                                 # the choices, and what was decided last
+```
+
+- When a program not chosen yet tries to connect, WhiteGate asks: Allow or Refuse. The answer is kept for that program.
+- While WhiteGate is not open, a program not chosen yet is allowed (there is nobody to ask). The system's programs (uid below 1000, services) are allowed.
+- A refused TCP connection fails at once with "Connection refused"; a refused UDP one is told by an ICMP unreachable.
+- Only the first packet of each connection is decided. The rest go through pf as its state, not through whitegated.
+
+When the kernel has no divert sockets, `whitegatectl outbound` says so, and nothing is done to the traffic.
 
 ### Installing
 
@@ -94,7 +132,7 @@ The records are in /Local, which every boot environment shares, so they stay thr
 
 Installing does not turn on pf: choose Manage... in WhiteGate's Waiting for connections tab.
 
-**As a package**: `sh package.sh` makes whitegate-VERSION-gershwin.pkg. The first `sudo pkg add` of it turns on the management of who may connect from outside (pf).
+**As a package**: `sh package.sh` makes whitegate-VERSION-nextbsd-desktop.pkg (built on NextBSD Desktop) or whitegate-VERSION-gershwin.pkg (built on Gershwin). The first `sudo pkg add` of it turns on the management of who may connect from outside (pf).
 
 ### From the versions before
 

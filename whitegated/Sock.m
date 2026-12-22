@@ -84,6 +84,10 @@ static void FillTuple(WGSock *s, const struct xinpcb *xi, uint8_t proto)
     s->t.family = AF_INET6;
     memcpy(s->t.local, &c->inc6_laddr, 16);
     memcpy(s->t.remote, &c->inc6_faddr, 16);
+    /* The kernel keeps a link-local address with its interface in it;
+     * packets carry it without. */
+    WGClearScope(AF_INET6, s->t.local);
+    WGClearScope(AF_INET6, s->t.remote);
   } else {
     s->t.family = AF_INET;
     memcpy(s->t.local, &c->inc_laddr, 4);

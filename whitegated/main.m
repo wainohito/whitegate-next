@@ -52,6 +52,7 @@ int main(int argc, char **argv)
     if (!WGFlowsStart())
       NSLog(@"no connections are seen: no interface could be watched");
     WGPFInit();
+    WGDivertInit();
     WGPFApply();
     NSLog(@"WhiteGate %s: %@ mode", WG_VERSION, WGMode());
     NSTimer *tick = [NSTimer scheduledTimerWithTimeInterval:1 target:[WGMain class] selector:@selector(tick:)
@@ -68,6 +69,7 @@ int main(int argc, char **argv)
     WGFlowsStop();
     WGTraceStop();
     WGPFRemove();
+    WGDivertStop();
     WGStoreSave();
   }
   return 0;

@@ -272,6 +272,12 @@ static NSArray *Programs(NSArray *log)
   NSButton *inboundButton;
   WGDaemon *daemon;
   NSTimer *timer;
+  /* Programs connecting out, asked about (AskOutbound) every second while
+   * the window is open: its own connection, so the lists never wait. */
+  WGDaemon *asker;
+  NSTimer *askTimer;
+  BOOL asking;
+  NSDictionary *outbound;
   /* What whitegated last said: the record, who waits, the connections
    * now (each kept by its program), and what an AI said of each. */
   NSArray *lastLog, *lastListeners;
@@ -290,6 +296,54 @@ static NSArray *Programs(NSArray *log)
   [window makeKeyAndOrderFront:nil];
   [self refresh:nil];
   timer = [NSTimer scheduledTimerWithTimeInterval:EVERY target:self selector:@selector(refresh:) userInfo:nil repeats:YES];
+  asker = [[WGDaemon alloc] initWithClient:self];
+  askTimer = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(askOutbound:) userInfo:nil
+                                             repeats:YES];
+}
+
+- (void)askOutbound:(id)sender
+{
+  if (!asking)
+    [asker ask:@[ @"AskOutbound" ]];
+}
+
+/* A program connecting out that nothing was chosen for: whitegated holds
+ * its connection until the answer (or 30 seconds). */
+- (void)question:(NSDictionary *)q
+{
+  NSString *app = Str(q[@"app"]);
+  if (![app length])
+    return;
+  asking = YES;
+  NSString *name = Str(q[@"name"]) ?: app;
+  NSString *to = Str(q[@"host"]) ?: Str(q[@"ip"]) ?: @"?";
+  NSString *query = Str(q[@"query"]);
+  NSAlert *alert = [[NSAlert alloc] init];
+  /* Its first connection is mostly a DNS question: what it asks for says
+   * more than the name server it asks. */
+  [alert setMessageText:query ? [NSString stringWithFormat:_(@"%@ wants to look up %@."), name, query]
+                              : [NSString stringWithFormat:_(@"%@ wants to connect to %@."), name, to]];
+  NSString *where = query ? [NSString stringWithFormat:_(@"A DNS question to %@ (port 53), %@."), to,
+                                                       [q[@"lan"] boolValue] ? _(@"on the local network") : _(@"on the Internet")]
+                          : [NSString stringWithFormat:_(@"Port %@ (%@), %@."), q[@"port"] ?: @"?", Str(q[@"proto"]) ?: @"",
+                                                       [q[@"lan"] boolValue] ? _(@"on the local network") : _(@"on the Internet")];
+  NSString *program = Str(q[@"via"]) ? [NSString stringWithFormat:_(@"%@ (through %@)"), app, q[@"via"]] : (Str(q[@"exe"]) ?: app);
+  [alert setInformativeText:[NSString stringWithFormat:_(@"%@\nThe program: %@\n\nWhiteGate remembers the answer for this program (sudo whitegatectl outbound changes it)."),
+                                                       where, program]];
+  [[alert window] setTitle:@"WhiteGate"];
+  [alert addButtonWithTitle:_(@"Allow")];
+  [alert addButtonWithTitle:_(@"Refuse")];
+  [NSApp activateIgnoringOtherApps:YES];
+  NSString *verdict = [alert runModal] == NSAlertFirstButtonReturn ? @"allow" : @"deny";
+  __weak Controller *me = self;
+  [asker setOutboundRule:app verdict:verdict done:^(NSString *error) {
+    Controller *c = me;
+    if (!c)
+      return;
+    c->asking = NO;
+    if (error)
+      [c->status setStringValue:error];
+  }];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app
@@ -442,6 +496,7 @@ static NSArray *Programs(NSArray *log)
   [what addObjectsFromArray:[tab isEqual:@"now"] ? @[ @"GetListeners", @"GetConnections" ]
                           : [tab isEqual:@"listening"] ? @[ @"GetInbound", @"GetListeners" ] : @[ @"GetLog" ]];
   [what addObject:@"GetNotes"];
+  [what addObject:@"GetOutbound"];
   /* For the details to open: the whole record and who waits. */
   if (pending)
     for (NSString *m in @[ @"GetLog", @"GetListeners" ])
@@ -461,10 +516,18 @@ static NSArray *Programs(NSArray *log)
     [status setStringValue:why];
     return;
   }
+  id qs = a[@"AskOutbound"];
+  if ([qs isKindOfClass:[NSArray class]] && [qs count] && !asking && [qs[0] isKindOfClass:[NSDictionary class]])
+    [self performSelector:@selector(question:) withObject:qs[0] afterDelay:0];
+  id ob = a[@"GetOutbound"];
+  if ([ob isKindOfClass:[NSDictionary class]])
+    outbound = ob;
   NSDictionary *st = a[@"GetStatus"];
   if ([st isKindOfClass:[NSDictionary class]]) {
     NSString *mode = [st[@"mode"] isEqual:@"off"] ? _(@"off")
-                                                   : _(@"recording only (connections out are not stopped)");
+                     : [outbound[@"working"] boolValue]
+                       ? _(@"recording, and asking which programs may connect out")
+                       : _(@"recording only (connections out are not stopped)");
     [status setStringValue:[NSString stringWithFormat:@"WhiteGate %@ · %@", Str(st[@"version"]) ?: @"", mode]];
   }
   if (!sources)
