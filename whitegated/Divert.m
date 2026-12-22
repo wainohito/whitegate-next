@@ -154,6 +154,23 @@ static void SetProblem(NSString *p)
 
 /* --- The divert socket --- */
 
+/* Whether this kernel has divert sockets (options IPDIVERT). Without
+ * them WhiteGate only records: the mode kept stays for a kernel that has
+ * them (another boot environment, say). */
+static BOOL Supported(void)
+{
+  static int known = -1;
+  if (known < 0) {
+    int fd = socket(PF_DIVERT, SOCK_RAW, 0);
+    if (fd >= 0) {
+      close(fd);
+      known = 1;
+    } else
+      known = errno == EPROTONOSUPPORT || errno == EAFNOSUPPORT || errno == EPFNOSUPPORT ? 0 : 1;
+  }
+  return known == 1;
+}
+
 static BOOL Open(void)
 {
   if (dfd >= 0)
@@ -161,7 +178,7 @@ static BOOL Open(void)
   int fd = socket(PF_DIVERT, SOCK_RAW, 0);
   if (fd < 0) {
     SetProblem(errno == EPROTONOSUPPORT || errno == EAFNOSUPPORT
-                 ? @"this kernel has no divert sockets (options IPDIVERT, nextbsd-kernel#475)"
+                 ? @"this kernel has no divert sockets (options IPDIVERT, nextbsd-kernel#475), so WhiteGate records only (Log only)"
                  : [NSString stringWithFormat:@"no divert socket: %s", strerror(errno)]);
     return NO;
   }
@@ -717,7 +734,7 @@ void WGDivertStop(void)
 
 NSString *WGDivertMode(void)
 {
-  return mode;
+  return Supported() ? mode : @"log";
 }
 
 /* log, normal or hard; whether connections going out can be stopped
@@ -726,6 +743,11 @@ BOOL WGDivertSetMode(NSString *m)
 {
   if (![m isEqual:@"normal"] && ![m isEqual:@"hard"])
     m = @"log";
+  if (![m isEqual:@"log"] && !Supported()) {
+    /* Nothing changes: the mode kept is for a kernel that has them. */
+    SetProblem(@"this kernel has no divert sockets (options IPDIVERT, nextbsd-kernel#475), so WhiteGate records only (Log only)");
+    return NO;
+  }
   mode = m;
   const BOOL want = on;
   Save();
@@ -853,7 +875,8 @@ NSDictionary *WGDivertState(void)
 {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   o[@"on"] = @(on);
-  o[@"mode"] = mode;
+  o[@"mode"] = WGDivertMode();
+  o[@"supported"] = @(Supported());
   o[@"working"] = @(on && dfd >= 0 && !problem);
   if (problem)
     o[@"problem"] = problem;

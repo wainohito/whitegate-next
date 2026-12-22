@@ -234,8 +234,9 @@ static void Outbound(int argc, char **argv)
     return;
   }
   NSDictionary *o = Call(@"GetOutbound", nil);
-  Print([NSString stringWithFormat:@"Outbound: %@", [o[@"mode"] isEqual:@"hard"] ? @"strict" : [o[@"on"] boolValue] ? @"protect" : @"log only"]);
-  if (o[@"problem"])
+  Print([NSString stringWithFormat:@"Outbound: %@%@", [o[@"mode"] isEqual:@"hard"] ? @"strict" : [o[@"mode"] isEqual:@"normal"] ? @"protect" : @"log only",
+                                   o[@"supported"] && ![o[@"supported"] boolValue] ? @" (this kernel doesn't support stopping connections: it has no divert sockets)" : @""]);
+  if (o[@"problem"] && [o[@"supported"] boolValue])
     Print([NSString stringWithFormat:@"  not working: %@", o[@"problem"]]);
   NSDictionary *apps = o[@"apps"];
   for (NSString *app in [[apps allKeys] sortedArrayUsingSelector:@selector(compare:)])

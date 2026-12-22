@@ -262,7 +262,8 @@ static NSDictionary *Answer(NSDictionary *request, uid_t uid, int pid)
         result = @YES;
       else {
         error = WGDivertState()[@"problem"] ?: @"connections going out cannot be stopped here";
-        WGDivertSetMode(@"log"); /* only recording, as it is */
+        if ([WGDivertState()[@"supported"] boolValue])
+          WGDivertSetMode(@"log"); /* only recording, as it is */
       }
       NSLog(@"mode %@ (uid %u)%@", mode, uid, result ? @"" : @": not possible here");
     }

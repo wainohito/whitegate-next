@@ -566,6 +566,7 @@ static NSArray *Verdicts(void)
   [modeButton addItemsWithTitles:@[ _(@"Off"), _(@"Log only"), _(@"Protect (ask first)"), _(@"Strict") ]];
   [modeButton setTarget:self];
   [modeButton setAction:@selector(modeChosen:)];
+  [modeButton setAutoenablesItems:NO];
   [modeButton setEnabled:NO];
   [modeButton setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
   [cv addSubview:modeButton];
@@ -1029,13 +1030,20 @@ static NSImage *ModeIcon(NSString *mode)
   NSUInteger i = [modes indexOfObject:mode];
   [modeButton selectItemAtIndex:i == NSNotFound ? 1 : (NSInteger)i];
   [modeButton setEnabled:YES];
-  [startButton setHidden:![mode isEqual:@"log"]];
+  /* Protecting needs divert sockets in the kernel. */
+  const BOOL supported = !outbound || [outbound[@"supported"] boolValue];
+  [[modeButton itemAtIndex:2] setEnabled:supported];
+  [[modeButton itemAtIndex:3] setEnabled:supported];
+  [startButton setHidden:![mode isEqual:@"log"] || !supported];
   NSString *problem = Str(outbound[@"problem"]);
   BOOL protecting = [mode isEqual:@"normal"] || [mode isEqual:@"hard"];
   NSString *t, *x;
   if ([mode isEqual:@"off"]) {
     t = _(@"WhiteGate is off: nothing is checked or recorded.");
     x = _(@"Choose a mode to turn it on again.");
+  } else if ([mode isEqual:@"log"] && !supported) {
+    t = _(@"Log mode: recording only, nothing is blocked.");
+    x = _(@"This kernel isn't supported (no divert sockets), so WhiteGate runs in Log only.");
   } else if ([mode isEqual:@"log"]) {
     t = _(@"Log mode: recording only, nothing is blocked. Use the computer as usual for a while.");
     x = _(@"Open the apps you use and check for software updates once. You can choose later what to allow.");
@@ -1078,6 +1086,12 @@ static NSImage *ModeIcon(NSString *mode)
   if ([want isEqual:mode])
     return;
   BOOL protecting = [mode isEqual:@"normal"] || [mode isEqual:@"hard"];
+  if (([want isEqual:@"normal"] || [want isEqual:@"hard"]) && outbound && ![outbound[@"supported"] boolValue]) {
+    NSRunAlertPanel(_(@"This kernel doesn't support it"), @"%@", _(@"OK"), nil, nil,
+                    _(@"This kernel isn't supported (no divert sockets), so WhiteGate runs in Log only."));
+    [self showMode];
+    return;
+  }
   if ([want isEqual:@"off"]) {
     if (NSRunAlertPanel(_(@"Turn WhiteGate off?"), @"%@", _(@"Turn off"), _(@"Cancel"), nil,
                         _(@"Every program can then connect anywhere, and nothing is recorded.")) != NSAlertDefaultReturn) {

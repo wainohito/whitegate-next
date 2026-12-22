@@ -532,3 +532,12 @@
 
 /* Controller.m */
 "The apps in the record may connect as they did: the Internet, or the local network only. A new app that tries to connect is asked about first; WhiteGate opens at login from now on, to ask." = "記録にあるアプリは、使ったとおりに許可します（インターネットか、LAN 内だけ）。記録にない新しいアプリが通信しようとすると、確認のダイアログを出します。確認できるよう、これからは WhiteGate をログイン時に開きます。";
+
+/* Controller.m */
+"Log mode: recording only, nothing is blocked." = "記録モード：通信は止めずに記録だけしています。";
+
+/* Controller.m */
+"This kernel isn't supported (no divert sockets), so WhiteGate runs in Log only." = "対応カーネルではないため、記録だけのモードで動いています（divert ソケットがありません）。";
+
+/* Controller.m */
+"This kernel doesn't support it" = "対応カーネルではありません";

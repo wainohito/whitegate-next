@@ -60,7 +60,9 @@ whitegatectl outbound                                 # 決めたことと最近
 - 拒否した TCP 接続はすぐ「接続を拒否されました」になり、UDP は ICMP の到達不能で知らされます。
 - 判断するのは各接続の最初のパケットだけです。そのあとは pf の状態として流れ、whitegated は通りません。
 
-カーネルに divert ソケットがないときは、保護と厳格は選べず（そう表示します）、記録だけで動きます。
+カーネルに divert ソケットがないとき（いまの NextBSD の配布版のカーネル）は、「対応カーネルではないため、記録だけのモードで動いています」と表示し、保護と厳格は選べません。選んであったモードは覚えておき、対応カーネルで起動すれば戻ります。
+
+![対応カーネルではないとき](docs/outbound/unsupported-kernel.png)
 
 ### 入れ方
 
@@ -165,7 +167,9 @@ whitegatectl outbound                                 # the choices, and what wa
 - A refused TCP connection fails at once with "Connection refused"; a refused UDP one is told by an ICMP unreachable.
 - Only the first packet of each connection is decided. The rest go through pf as its state, not through whitegated.
 
-Without divert sockets in the kernel, Protect and Strict cannot be chosen (WhiteGate says why), and WhiteGate records only.
+Without divert sockets in the kernel (NextBSD's released kernel today), WhiteGate says "This kernel isn't supported (no divert sockets), so WhiteGate runs in Log only", and Protect and Strict cannot be chosen. The mode chosen before is kept for when a kernel that has them starts.
+
+![On a kernel without divert sockets](docs/outbound/unsupported-kernel.png)
 
 ### Installing
 
