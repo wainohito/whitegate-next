@@ -18,6 +18,8 @@
 
 カーネルに divert ソケット（`options IPDIVERT`、[nextbsd-kernel#475](https://github.com/nextbsd/nextbsd-kernel/issues/475)）があれば、外へ接続しようとするプログラムを、プログラムごとに許可・拒否できます。
 
+![Colloquy が irc.libera.chat を調べようとしていると WhiteGate が尋ねているところ](docs/outbound/ask.png)
+
 ```sh
 sudo whitegatectl outbound on                         # 有効にする
 sudo whitegatectl outbound /Local/Applications/Browser.app deny   # 拒否する
@@ -93,6 +95,8 @@ Connections coming in can be limited to the programs you choose. Connections goi
 ### Choosing which programs may connect out
 
 With a kernel that has divert sockets (`options IPDIVERT`, [nextbsd-kernel#475](https://github.com/nextbsd/nextbsd-kernel/issues/475)), WhiteGate can allow or refuse connections going out, per program.
+
+![WhiteGate asking whether Colloquy may look up irc.libera.chat](docs/outbound/ask.png)
 
 ```sh
 sudo whitegatectl outbound on                         # turn it on
