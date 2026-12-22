@@ -73,6 +73,11 @@
   [self call:@"SetInboundRule" args:@[ app, accept, @(minutes) ] done:done];
 }
 
+- (void)setMode:(NSString *)mode fromRecord:(BOOL)fromRecord done:(void (^)(NSString *error))done
+{
+  [self call:@"SetMode" args:@[ mode, @(fromRecord) ] done:done];
+}
+
 - (void)setOutboundRule:(NSString *)app verdict:(NSString *)verdict done:(void (^)(NSString *error))done
 {
   [self call:@"SetOutboundRule" args:@[ app, verdict ] done:done];

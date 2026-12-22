@@ -155,7 +155,13 @@ void WGDivertStop(void);
 NSString *WGDivertRules(NSString *onIfs);
 BOOL WGDivertWanted(void);
 BOOL WGDivertSetOn(BOOL on);
-/* allow, deny, or ask (the choice forgotten). */
+/* log (nothing stopped), normal (asks) or hard (refuses what is not
+ * allowed). */
+NSString *WGDivertMode(void);
+BOOL WGDivertSetMode(NSString *mode);
+NSUInteger WGDivertAllowRecorded(void);
+/* allow, lan, deny, or ask (the choice forgotten); answering, once or
+ * deny-once. */
 BOOL WGDivertSetRule(NSString *app, NSString *verdict, NSString **error);
 NSDictionary *WGDivertState(void);
 /* WhiteGate's window asks: the questions waiting for an answer. */

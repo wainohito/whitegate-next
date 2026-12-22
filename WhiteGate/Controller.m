@@ -5,11 +5,101 @@
 #import "Controller.h"
 #import "Ask.h"
 #import "Detail.h"
+#import "Question.h"
 #import "ListPane.h"
 #import "Words.h"
 #import "WGMenu.h"
 
+#include <string.h>
+#include <sys/sysctl.h>
+#include <unistd.h>
+
 static const NSTimeInterval EVERY = 5;
+
+/* Opening at login: loginwindow's session starts the apps of
+ * ~/Library/LoginWindow/SessionApps (else of its own SessionApps) in
+ * order, the last in the foreground. WhiteGate goes just before that
+ * one, in the person's own list (a copy of the system's at first). */
+#define SYSTEM_SESSION_APPS @"/System/Library/CoreServices/loginwindow.app/Resources/SessionApps"
+
+static NSString *SessionAppsPath(void)
+{
+  return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LoginWindow/SessionApps"];
+}
+
+/* A line's app, without its comment and spaces. */
+static NSString *SessionApp(NSString *line)
+{
+  NSRange hash = [line rangeOfString:@"#"];
+  if (hash.location != NSNotFound)
+    line = [line substringToIndex:hash.location];
+  return [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+}
+
+static BOOL IsWhiteGate(NSString *app)
+{
+  return [app isEqual:@"WhiteGate.app"] || [app isEqual:@"WhiteGate"];
+}
+
+static BOOL OpensAtLogin(void)
+{
+  NSString *text = [NSString stringWithContentsOfFile:SessionAppsPath() encoding:NSUTF8StringEncoding error:NULL];
+  for (NSString *l in [text componentsSeparatedByString:@"\n"])
+    if (IsWhiteGate(SessionApp(l)))
+      return YES;
+  return NO;
+}
+
+static NSString *SetOpensAtLogin(BOOL on)
+{
+  NSString *path = SessionAppsPath();
+  NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL]
+                     ?: [NSString stringWithContentsOfFile:SYSTEM_SESSION_APPS encoding:NSUTF8StringEncoding error:NULL]
+                     ?: @"Dock.app\nWorkspace.app\n";
+  NSMutableArray *lines = [NSMutableArray array];
+  for (NSString *l in [text componentsSeparatedByString:@"\n"])
+    if (!IsWhiteGate(SessionApp(l)))
+      [lines addObject:l];
+  while ([lines count] && ![[lines lastObject] length])
+    [lines removeLastObject];
+  if (on) {
+    NSInteger last = -1;
+    for (NSUInteger i = 0; i < [lines count]; i++)
+      if ([SessionApp(lines[i]) length])
+        last = (NSInteger)i;
+    /* Before the foreground app (Workspace), which keeps the session. */
+    [lines insertObject:@"WhiteGate.app" atIndex:last < 0 ? [lines count] : (NSUInteger)last];
+    if (last < 0)
+      [lines addObject:@"Workspace.app"];
+  }
+  NSString *out = [[lines componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"];
+  NSError *err = nil;
+  [[NSFileManager defaultManager] createDirectoryAtPath:[path stringByDeletingLastPathComponent]
+                            withIntermediateDirectories:YES attributes:nil error:NULL];
+  if (![out writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&err])
+    return [err localizedDescription] ?: path;
+  return nil;
+}
+
+/* Started by loginwindow's session (opening at login): then no window,
+ * only the Dock icon and the questions. */
+static BOOL StartedAtLogin(void)
+{
+  int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ARGS, (int)getppid() };
+  char buf[4096];
+  size_t len = sizeof(buf);
+  if (sysctl(mib, 4, buf, &len, NULL, 0) != 0)
+    return NO;
+  const char *want = "loginwindow.app/Resources/session";
+  /* Its arguments, each ending in a NUL. */
+  for (size_t i = 0; i < len;) {
+    const size_t n = strnlen(buf + i, len - i);
+    if (n < len - i && strstr(buf + i, want))
+      return YES;
+    i += n + 1;
+  }
+  return NO;
+}
 
 static NSTextField *Label(NSRect r, NSString *text)
 {
@@ -86,14 +176,38 @@ static NSArray *Programs(NSArray *log)
 - (void)show:(NSArray *)programs;
 /* What an AI said of each program (app -> note), shown with it. */
 @property (nonatomic, copy) NSDictionary *notes;
-/* Told -askAI: by the Ask an AI button. */
+/* What was chosen for each program connecting out (app -> allow | lan |
+ * deny), shown in the list and in its pop-up. */
+@property (nonatomic, copy) NSDictionary *rules;
+/* Told -askAI: by the Ask an AI button, and -chooseOutbound:verdict:. */
 @property (weak) id owner;
 @end
 
+@interface NSObject (ProgramsTabOwner)
+- (void)chooseOutbound:(NSString *)app verdict:(NSString *)verdict;
+@end
+
+/* What a program may do connecting out, as the list says it. */
+static NSString *Allowed(NSString *v, BOOL sys)
+{
+  return [v isEqual:@"allow"] ? _(@"Internet") : [v isEqual:@"lan"] ? _(@"LAN only")
+       : [v isEqual:@"deny"]  ? _(@"No network")
+       : sys                  ? _(@"The system's")
+                              : _(@"Not set");
+}
+
+/* The pop-up's items, in order. */
+static NSArray *Verdicts(void)
+{
+  return @[ @"ask", @"allow", @"lan", @"deny" ];
+}
+
 @implementation ProgramsTab {
   BOOL system;
-  NSArray *programs;
+  NSArray *programs, *all;
   NSView *detail;
+  NSTextField *mayLabel;
+  NSPopUpButton *may;
   NSImageView *icon;
   NSTextField *title, *exe, *runs, *heading, *none;
   NSScrollView *aboutBox;
@@ -110,13 +224,14 @@ static NSArray *Programs(NSArray *log)
   [split setVertical:YES];
   [split setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
   _view = split;
-  const CGFloat W = frame.size.width, H = frame.size.height, L = 330;
+  const CGFloat W = frame.size.width, H = frame.size.height, L = 380;
 
   _list = [[ListPane alloc] initWithFrame:NSMakeRect(0, 0, L, H)
                                   columns:@[ @[ @"icon", @"", @22 ],
-                                             @[ @"name", sys ? _(@"Program") : _(@"App"), @190 ],
-                                             @[ @"last", _(@"Last"), @100 ] ]
-                                 autosave:sys ? @"WGSystemList" : @"WGAppList"];
+                                             @[ @"name", sys ? _(@"Program") : _(@"App"), @150 ],
+                                             @[ @"allowed", _(@"Allowed"), @96 ],
+                                             @[ @"last", _(@"Last"), @96 ] ]
+                                 autosave:sys ? @"WGSystemList2" : @"WGAppList2"];
   [_list setTarget:self];
   [_list setAction:@selector(chose:)];
   [split addSubview:[_list view]];
@@ -132,12 +247,24 @@ static NSArray *Programs(NSArray *log)
   [title setFont:[NSFont boldSystemFontOfSize:17]];
   exe = Label(NSMakeRect(70, H - 62, DW - 80, 20), @"");
   runs = Label(NSMakeRect(12, H - 92, DW - 24, 20), @"");
+  /* What it may do connecting out (as on Linux: May talk to). */
+  mayLabel = Label(NSMakeRect(12, H - 122, 120, 20), _(@"May talk to:"));
+  [mayLabel setAutoresizingMask:NSViewMinYMargin];
+  [detail addSubview:mayLabel];
+  may = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(136, H - 126, 300, 26) pullsDown:NO];
+  [may addItemsWithTitles:@[ sys ? _(@"Not set (the system's: allowed)") : _(@"Not set yet (asks first)"),
+                             _(@"The Internet and the local network"), _(@"The local network only"),
+                             _(@"Nothing (blocked)") ]];
+  [may setTarget:self];
+  [may setAction:@selector(chooseMay:)];
+  [may setAutoresizingMask:NSViewMinYMargin];
+  [detail addSubview:may];
   /* What an AI said of it, when the person kept the answer. */
   NSTextView *aboutText;
-  aboutBox = AboutBox(NSMakeRect(12, H - 176, DW - 24, 80), &aboutText);
+  aboutBox = AboutBox(NSMakeRect(12, H - 200, DW - 24, 70), &aboutText);
   about = aboutText;
   [detail addSubview:aboutBox];
-  heading = Label(NSMakeRect(12, H - 198, DW - 24, 20), _(@"Where it connected"));
+  heading = Label(NSMakeRect(12, H - 222, DW - 24, 20), _(@"Where it connected"));
   [heading setFont:[NSFont boldSystemFontOfSize:0]];
   ask = [[NSButton alloc] initWithFrame:NSMakeRect(DW - 150, H - 44, 140, 26)];
   [ask setBezelStyle:NSRoundedBezelStyle];
@@ -151,7 +278,7 @@ static NSArray *Programs(NSArray *log)
     [detail addSubview:t];
   }
   [exe setSelectable:YES];
-  _places = [[ListPane alloc] initWithFrame:NSMakeRect(12, 10, DW - 24, H - 214)
+  _places = [[ListPane alloc] initWithFrame:NSMakeRect(12, 10, DW - 24, H - 238)
                                     columns:@[ @[ @"icon", @"", @22 ], @[ @"place", _(@"Place"), @100 ],
                                                @[ @"other", _(@"Other end"), @180 ],
                                                @[ @"port", _(@"Port"), @160 ],
@@ -174,8 +301,9 @@ static NSArray *Programs(NSArray *log)
   return self;
 }
 
-- (void)show:(NSArray *)all
+- (void)show:(NSArray *)everything
 {
+  all = everything;
   NSMutableArray *mine = [NSMutableArray array], *rows = [NSMutableArray array];
   for (NSDictionary *p in all) {
     BOOL app = [p[@"kind"] isEqual:@"app"];
@@ -183,7 +311,8 @@ static NSArray *Programs(NSArray *log)
       continue;
     [mine addObject:p];
     [rows addObject:@{ @"key" : p[@"key"], @"app" : Str(p[@"app"]) ?: @"", @"icon" : [Words programIcon:p] ?: [NSNull null],
-                       @"name" : [Words name:p], @"last" : [Words when:Num(p[@"last"])] }];
+                       @"name" : [Words name:p], @"allowed" : Allowed(_rules[p[@"key"]], system),
+                       @"last" : [Words when:Num(p[@"last"])] }];
   }
   programs = mine;
   [_list setRows:rows];
@@ -197,7 +326,7 @@ static NSArray *Programs(NSArray *log)
   for (NSDictionary *q in programs)
     if ([q[@"key"] isEqual:key])
       p = q;
-  for (NSView *v in @[ icon, title, exe, runs, aboutBox, heading, ask, [_places view] ])
+  for (NSView *v in @[ icon, title, exe, runs, mayLabel, may, aboutBox, heading, ask, [_places view] ])
     [v setHidden:p == nil];
   [none setHidden:p != nil];
   if (!p) {
@@ -211,6 +340,8 @@ static NSArray *Programs(NSArray *log)
   [exe setStringValue:Str(p[@"exe"]) ?: Str(p[@"app"]) ?: @""];
   [runs setStringValue:[NSString stringWithFormat:@"%@: %@", _(@"Runs as"),
                                                   [Words runsAsOf:p]]];
+  NSUInteger i = [Verdicts() indexOfObject:_rules[p[@"key"]] ?: @"ask"];
+  [may selectItemAtIndex:i == NSNotFound ? 0 : (NSInteger)i];
   [about setString:NoteText(_notes[Str(p[@"app"]) ?: @""])
                           ?: _(@"No explanation yet: Ask an AI... finds out what it is, and WhiteGate remembers the answer.")];
   NSMutableArray *rows = [NSMutableArray array];
@@ -225,6 +356,24 @@ static NSArray *Programs(NSArray *log)
                        @"last" : [Words when:Num(e[@"last"])] }];
   }
   [_places setRows:rows];
+}
+
+- (void)setRules:(NSDictionary *)r
+{
+  if ([r isEqual:_rules])
+    return;
+  _rules = [r copy];
+  if (all)
+    [self show:all];
+}
+
+- (void)chooseMay:(id)sender
+{
+  NSString *key = [_list chosen][@"key"];
+  NSInteger i = [may indexOfSelectedItem];
+  if (![key length] || i < 0 || i >= (NSInteger)[Verdicts() count])
+    return;
+  [_owner chooseOutbound:key verdict:Verdicts()[i]];
 }
 
 - (void)setNotes:(NSDictionary *)n
@@ -265,6 +414,13 @@ static NSArray *Programs(NSArray *log)
   /* The listeners of each program (app key -> rows of waitsOn). */
   NSDictionary *listenersOf;
   NSTextField *status, *reachNote;
+  /* WhiteGate's mode, at the top as on Linux: what it does now, and
+   * the pop-up to change it (Start protecting... from Log only). */
+  NSTextField *bannerTitle, *bannerText;
+  NSPopUpButton *modeButton;
+  NSButton *startButton;
+  NSString *mode;
+  NSMutableSet *answered;
   /* Who may connect from outside (pf): GetInbound's answer, the line above
    * the list with its button, and the choice for the chosen program. */
   NSDictionary *inbound;
@@ -293,7 +449,8 @@ static NSArray *Programs(NSArray *log)
   daemon = [[WGDaemon alloc] initWithClient:self];
   [self buildMenu];
   [self buildWindow];
-  [window makeKeyAndOrderFront:nil];
+  if (!StartedAtLogin())
+    [window makeKeyAndOrderFront:nil];
   [self refresh:nil];
   timer = [NSTimer scheduledTimerWithTimeInterval:EVERY target:self selector:@selector(refresh:) userInfo:nil repeats:YES];
   asker = [[WGDaemon alloc] initWithClient:self];
@@ -301,60 +458,80 @@ static NSArray *Programs(NSArray *log)
                                              repeats:YES];
 }
 
+/* Asked even while a question is open: whitegated then knows someone is
+ * there to ask (the programs connecting meanwhile wait for their turn). */
 - (void)askOutbound:(id)sender
 {
-  if (!asking)
-    [asker ask:@[ @"AskOutbound" ]];
+  [asker ask:@[ @"AskOutbound" ]];
 }
 
 /* A program connecting out that nothing was chosen for: whitegated holds
- * its connection until the answer (or 30 seconds). */
+ * its connection until the answer (refused after 30 seconds). */
 - (void)question:(NSDictionary *)q
 {
-  NSString *app = Str(q[@"app"]);
-  if (![app length])
+  if (asking || ![Str(q[@"app"]) length] || [answered containsObject:q[@"ask"] ?: @0])
     return;
   asking = YES;
-  NSString *name = Str(q[@"name"]) ?: app;
-  NSString *to = Str(q[@"host"]) ?: Str(q[@"ip"]) ?: @"?";
-  NSString *query = Str(q[@"query"]);
-  NSAlert *alert = [[NSAlert alloc] init];
-  /* Its first connection is mostly a DNS question: what it asks for says
-   * more than the name server it asks. */
-  [alert setMessageText:query ? [NSString stringWithFormat:_(@"%@ wants to look up %@."), name, query]
-                              : [NSString stringWithFormat:_(@"%@ wants to connect to %@."), name, to]];
-  NSString *where = query ? [NSString stringWithFormat:_(@"A DNS question to %@ (port 53), %@."), to,
-                                                       [q[@"lan"] boolValue] ? _(@"on the local network") : _(@"on the Internet")]
-                          : [NSString stringWithFormat:_(@"Port %@ (%@), %@."), q[@"port"] ?: @"?", Str(q[@"proto"]) ?: @"",
-                                                       [q[@"lan"] boolValue] ? _(@"on the local network") : _(@"on the Internet")];
-  NSString *program = Str(q[@"via"]) ? [NSString stringWithFormat:_(@"%@ (through %@)"), app, q[@"via"]] : (Str(q[@"exe"]) ?: app);
-  [alert setInformativeText:[NSString stringWithFormat:_(@"%@\nThe program: %@\n\nWhiteGate remembers the answer for this program (sudo whitegatectl outbound changes it)."),
-                                                       where, program]];
-  [[alert window] setTitle:@"WhiteGate"];
-  [alert addButtonWithTitle:_(@"Allow")];
-  [alert addButtonWithTitle:_(@"Refuse")];
-  [NSApp activateIgnoringOtherApps:YES];
-  NSString *verdict = [alert runModal] == NSAlertFirstButtonReturn ? @"allow" : @"deny";
+  if (!answered)
+    answered = [NSMutableSet set];
+  [answered addObject:q[@"ask"] ?: @0];
   __weak Controller *me = self;
-  [asker setOutboundRule:app verdict:verdict done:^(NSString *error) {
+  [QuestionPanel ask:q daemon:asker done:^(NSString *error) {
     Controller *c = me;
     if (!c)
       return;
     c->asking = NO;
     if (error)
       [c->status setStringValue:error];
+    [c refresh:nil];
   }];
 }
 
+/* Running with its window closed it still asks (in Protect mode, with no
+ * one to ask a program not chosen for is refused). */
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app
 {
-  return YES;
+  return NO;
+}
+
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible
+{
+  [window makeKeyAndOrderFront:nil];
+  return NO;
+}
+
+- (void)showWindow:(id)sender
+{
+  [window makeKeyAndOrderFront:nil];
+}
+
+- (void)toggleOpenAtLogin:(id)sender
+{
+  NSString *error = SetOpensAtLogin(!OpensAtLogin());
+  if (error)
+    NSRunAlertPanel(@"WhiteGate", @"%@\n%@", _(@"OK"), nil, nil, _(@"The setting couldn't be changed:"), error);
+  [sender setState:OpensAtLogin() ? NSOnState : NSOffState];
+}
+
+/* Protecting needs someone to ask: WhiteGate opens at login from now on. */
+- (void)openAtLoginToAsk
+{
+  if (!OpensAtLogin())
+    SetOpensAtLogin(YES);
+  NSMenu *view = [[[NSApp mainMenu] itemWithTitle:_(@"View")] submenu];
+  [[view itemWithTitle:_(@"Open at Login")] setState:OpensAtLogin() ? NSOnState : NSOffState];
 }
 
 - (void)buildMenu
 {
   NSMenu *view = [[NSMenu alloc] initWithTitle:_(@"View")];
   [[view addItemWithTitle:_(@"Refresh") action:@selector(refresh:) keyEquivalent:@"r"] setTarget:self];
+  [[view addItemWithTitle:_(@"WhiteGate Window") action:@selector(showWindow:) keyEquivalent:@"0"] setTarget:self];
+  [view addItem:[NSMenuItem separatorItem]];
+  NSMenuItem *login = (NSMenuItem *)[view addItemWithTitle:_(@"Open at Login") action:@selector(toggleOpenAtLogin:)
+                                              keyEquivalent:@""];
+  [login setTarget:self];
+  [login setState:OpensAtLogin() ? NSOnState : NSOffState];
   WGSetMainMenu(@[ view ]);
 }
 
@@ -367,10 +544,41 @@ static NSArray *Programs(NSArray *log)
                                          backing:NSBackingStoreBuffered
                                            defer:NO];
   [window setTitle:@"WhiteGate"];
-  [window setMinSize:NSMakeSize(760, 420)];
+  [window setMinSize:NSMakeSize(820, 460)];
+  [window setReleasedWhenClosed:NO];
   NSView *cv = [window contentView];
 
-  tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(8, 28, W - 16, H - 34)];
+  /* The mode, always in sight. */
+  const CGFloat B = 62;
+  bannerTitle = Label(NSMakeRect(14, H - 30, W - 380, 20), @"");
+  [bannerTitle setFont:[NSFont boldSystemFontOfSize:0]];
+  bannerText = Label(NSMakeRect(14, H - 54, W - 380, 20), @"");
+  [bannerText setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
+  for (NSTextField *t in @[ bannerTitle, bannerText ]) {
+    [t setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
+    [cv addSubview:t];
+  }
+  NSTextField *modeLabel = Label(NSMakeRect(W - 360, H - 30, 100, 20), _(@"Mode:"));
+  [modeLabel setAlignment:NSRightTextAlignment];
+  [modeLabel setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
+  [cv addSubview:modeLabel];
+  modeButton = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(W - 252, H - 34, 238, 26) pullsDown:NO];
+  [modeButton addItemsWithTitles:@[ _(@"Off"), _(@"Log only"), _(@"Protect (ask first)"), _(@"Strict") ]];
+  [modeButton setTarget:self];
+  [modeButton setAction:@selector(modeChosen:)];
+  [modeButton setEnabled:NO];
+  [modeButton setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
+  [cv addSubview:modeButton];
+  startButton = [[NSButton alloc] initWithFrame:NSMakeRect(W - 252, H - 60, 238, 24)];
+  [startButton setBezelStyle:NSRoundedBezelStyle];
+  [startButton setTitle:_(@"Start protecting…")];
+  [startButton setTarget:self];
+  [startButton setAction:@selector(startProtecting:)];
+  [startButton setHidden:YES];
+  [startButton setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
+  [cv addSubview:startButton];
+
+  tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(8, 28, W - 16, H - 34 - B)];
   [tabs setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
   [tabs setDelegate:self];
   NSRect r = [tabs contentRect];
@@ -520,15 +728,18 @@ static NSArray *Programs(NSArray *log)
   if ([qs isKindOfClass:[NSArray class]] && [qs count] && !asking && [qs[0] isKindOfClass:[NSDictionary class]])
     [self performSelector:@selector(question:) withObject:qs[0] afterDelay:0];
   id ob = a[@"GetOutbound"];
-  if ([ob isKindOfClass:[NSDictionary class]])
+  if ([ob isKindOfClass:[NSDictionary class]]) {
     outbound = ob;
+    NSDictionary *rules = [ob[@"apps"] isKindOfClass:[NSDictionary class]] ? ob[@"apps"] : @{};
+    [apps setRules:rules];
+    [system setRules:rules];
+  }
   NSDictionary *st = a[@"GetStatus"];
   if ([st isKindOfClass:[NSDictionary class]]) {
-    NSString *mode = [st[@"mode"] isEqual:@"off"] ? _(@"off")
-                     : [outbound[@"working"] boolValue]
-                       ? _(@"recording, and asking which programs may connect out")
-                       : _(@"recording only (connections out are not stopped)");
-    [status setStringValue:[NSString stringWithFormat:@"WhiteGate %@ · %@", Str(st[@"version"]) ?: @"", mode]];
+    mode = Str(st[@"mode"]) ?: @"log";
+    [self showMode];
+    [status setStringValue:[NSString stringWithFormat:@"WhiteGate %@ · %@ %@", Str(st[@"version"]) ?: @"",
+                                                      _(@"Recording since"), [Words when:Num(st[@"since"])]]];
   }
   if (!sources)
     sources = [NSMutableDictionary dictionary];
@@ -749,6 +960,167 @@ static int Reach(NSString *local)
 {
   NSString *app = [listening chosen][@"app"];
   [waitsOn setRows:app ? listenersOf[app] ?: @[] : @[]];
+}
+
+#pragma mark The mode
+
+/* WhiteGate's icon in the colour of its mode, as WhiteGate's Dock icon on
+ * Linux shows it (the green shield: protecting): red strict, amber log
+ * only, grey off. The green of the shield takes the colour, as bright as
+ * it was; the white letters stay. */
+static NSImage *ModeIcon(NSString *mode)
+{
+  static NSMutableDictionary *made;
+  static NSImage *base;
+  if (!base)
+    base = [NSApp applicationIconImage];
+  if (!base || [mode isEqual:@"normal"])
+    return base;
+  if (!made)
+    made = [NSMutableDictionary dictionary];
+  if (made[mode])
+    return made[mode];
+  const CGFloat *rgb = [mode isEqual:@"hard"]  ? (const CGFloat[]){ 0.80, 0.20, 0.20 }
+                       : [mode isEqual:@"log"] ? (const CGFloat[]){ 0.88, 0.63, 0.13 }
+                                               : (const CGFloat[]){ 0.55, 0.55, 0.55 };
+  NSBitmapImageRep *src = nil;
+  for (NSImageRep *r in [base representations])
+    if ([r isKindOfClass:[NSBitmapImageRep class]] && (!src || [r pixelsWide] > [src pixelsWide]))
+      src = (NSBitmapImageRep *)r;
+  if (!src)
+    return base;
+  const NSInteger w = [src pixelsWide], h = [src pixelsHigh];
+  NSBitmapImageRep *dst = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w pixelsHigh:h
+                                                               bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+                                                                    isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+                                                                 bytesPerRow:w * 4 bitsPerPixel:32];
+  unsigned char *out = [dst bitmapData];
+  for (NSInteger y = 0; y < h; y++)
+    for (NSInteger x = 0; x < w; x++) {
+      NSColor *c = [[src colorAtX:x y:y] colorUsingColorSpaceName:NSDeviceRGBColorSpace];
+      CGFloat r = [c redComponent], g = [c greenComponent], b = [c blueComponent], a = [c alphaComponent];
+      if (g - MAX(r, b) > 0.08) {
+        /* Green: the new colour, as bright. */
+        const CGFloat k = MIN(g / 0.60, 1.6);
+        r = MIN(rgb[0] * k, 1), g = MIN(rgb[1] * k, 1), b = MIN(rgb[2] * k, 1);
+      }
+      unsigned char *px = out + (y * w + x) * 4;
+      px[0] = (unsigned char)(r * a * 255 + 0.5);
+      px[1] = (unsigned char)(g * a * 255 + 0.5);
+      px[2] = (unsigned char)(b * a * 255 + 0.5);
+      px[3] = (unsigned char)(a * 255 + 0.5);
+    }
+  NSImage *img = [[NSImage alloc] initWithSize:[base size]];
+  [img addRepresentation:dst];
+  made[mode] = img;
+  return img;
+}
+
+- (void)showMode
+{
+  static NSString *shown;
+  if (![shown isEqual:mode]) {
+    shown = [mode copy];
+    NSImage *icon = ModeIcon(mode);
+    if (icon)
+      [NSApp setApplicationIconImage:icon];
+  }
+  NSArray *modes = @[ @"off", @"log", @"normal", @"hard" ];
+  NSUInteger i = [modes indexOfObject:mode];
+  [modeButton selectItemAtIndex:i == NSNotFound ? 1 : (NSInteger)i];
+  [modeButton setEnabled:YES];
+  [startButton setHidden:![mode isEqual:@"log"]];
+  NSString *problem = Str(outbound[@"problem"]);
+  BOOL protecting = [mode isEqual:@"normal"] || [mode isEqual:@"hard"];
+  NSString *t, *x;
+  if ([mode isEqual:@"off"]) {
+    t = _(@"WhiteGate is off: nothing is checked or recorded.");
+    x = _(@"Choose a mode to turn it on again.");
+  } else if ([mode isEqual:@"log"]) {
+    t = _(@"Log mode: recording only, nothing is blocked. Use the computer as usual for a while.");
+    x = _(@"Open the apps you use and check for software updates once. You can choose later what to allow.");
+  } else if ([mode isEqual:@"hard"]) {
+    t = _(@"Strict: only what is allowed can connect. Nothing is asked.");
+    x = _(@"Allow a new app here before using it.");
+  } else {
+    t = _(@"Protecting: anything not allowed is asked about before it connects.");
+    x = _(@"Change what is allowed in Apps, System and Waiting for connections.");
+  }
+  if (protecting && problem) {
+    t = _(@"Connections going out cannot be stopped here.");
+    x = problem;
+  }
+  [bannerTitle setStringValue:t];
+  [bannerTitle setTextColor:protecting && problem ? [NSColor redColor] : [NSColor controlTextColor]];
+  [bannerText setStringValue:x];
+}
+
+/* What went wrong changing the mode or a choice, or nothing; then the
+ * window again. */
+- (void (^)(NSString *))afterSetting
+{
+  __weak Controller *me = self;
+  return ^(NSString *error) {
+    Controller *c = me;
+    if (!c)
+      return;
+    if (error)
+      NSRunAlertPanel(@"WhiteGate", @"%@\n%@", _(@"OK"), nil, nil, _(@"The setting couldn't be changed:"), error);
+    [c refresh:nil];
+  };
+}
+
+/* As on Linux: from Log only, protecting starts from the record; off and
+ * back to Log only are asked first. */
+- (void)modeChosen:(id)sender
+{
+  NSString *want = @[ @"off", @"log", @"normal", @"hard" ][MAX(0, MIN(3, [modeButton indexOfSelectedItem]))];
+  if ([want isEqual:mode])
+    return;
+  BOOL protecting = [mode isEqual:@"normal"] || [mode isEqual:@"hard"];
+  if ([want isEqual:@"off"]) {
+    if (NSRunAlertPanel(_(@"Turn WhiteGate off?"), @"%@", _(@"Turn off"), _(@"Cancel"), nil,
+                        _(@"Every program can then connect anywhere, and nothing is recorded.")) != NSAlertDefaultReturn) {
+      [self showMode];
+      return;
+    }
+  } else if ([mode isEqual:@"log"]) {
+    [self startProtectingIn:want];
+    return;
+  } else if ([want isEqual:@"log"] && protecting) {
+    if (NSRunAlertPanel(_(@"Stop protecting and only record again?"), @"%@", _(@"Record only"), _(@"Cancel"), nil,
+                        _(@"Nothing will be blocked until protection is started again.")) != NSAlertDefaultReturn) {
+      [self showMode];
+      return;
+    }
+  }
+  if ([want isEqual:@"normal"] || [want isEqual:@"hard"])
+    [self openAtLoginToAsk];
+  [daemon setMode:want fromRecord:NO done:[self afterSetting]];
+}
+
+- (void)startProtecting:(id)sender
+{
+  [self startProtectingIn:@"normal"];
+}
+
+- (void)startProtectingIn:(NSString *)want
+{
+  if (NSRunAlertPanel(_(@"Start protecting with what was recorded?"), @"%@", _(@"Start"), _(@"Cancel"), nil,
+                      [want isEqual:@"hard"]
+                        ? _(@"The apps in the record may connect as they did: the Internet, or the local network only. A new app is refused until you allow it here.")
+                        : _(@"The apps in the record may connect as they did: the Internet, or the local network only. A new app that tries to connect is asked about first; WhiteGate opens at login from now on, to ask.")) !=
+      NSAlertDefaultReturn) {
+    [self showMode];
+    return;
+  }
+  [self openAtLoginToAsk];
+  [daemon setMode:want fromRecord:YES done:[self afterSetting]];
+}
+
+- (void)chooseOutbound:(NSString *)app verdict:(NSString *)verdict
+{
+  [daemon setOutboundRule:app verdict:verdict done:[self afterSetting]];
 }
 
 #pragma mark Who may connect from outside

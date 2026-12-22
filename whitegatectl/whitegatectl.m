@@ -3,6 +3,9 @@
  *
  *   whitegatectl status
  *   whitegatectl on | off                  record connections, or not
+ *   whitegatectl mode [off | log | protect | strict] [--from-record]
+ *                                          WhiteGate's mode (protect and
+ *                                          strict need divert(4))
  *   whitegatectl traffic [1h|24h|7d|30d] [apps|hosts] [--inside]
  *                                          how much each program (or other
  *                                          end) sent and received
@@ -10,8 +13,8 @@
  *   whitegatectl inbound on | off
  *   whitegatectl inbound PROGRAM any|lan|none [MINUTES]
  *   whitegatectl outbound                  which programs may connect out
- *   whitegatectl outbound on | off         (needs divert(4) in the kernel)
- *   whitegatectl outbound PROGRAM allow|deny|ask
+ *   whitegatectl outbound on | off         protect, or log only
+ *   whitegatectl outbound PROGRAM allow|lan|deny|ask
  *   whitegatectl call METHOD [ARG...]      ask whitegated anything (its
  *                                          answer as a property list) */
 #import <Foundation/Foundation.h>
@@ -94,11 +97,37 @@ static NSString *Clock(long long t)
   return [f stringFromDate:[NSDate dateWithTimeIntervalSince1970:t]];
 }
 
+static NSString *ModeText(NSString *m)
+{
+  return [m isEqual:@"off"]      ? @"off (nothing recorded or stopped)"
+       : [m isEqual:@"normal"] ? @"protect (programs not allowed are asked about before they connect)"
+       : [m isEqual:@"hard"]   ? @"strict (only what is allowed can connect; nothing is asked)"
+                               : @"log only (recording; nothing is stopped)";
+}
+
+/* whitegatectl mode [MODE] [--from-record] */
+static void Mode(int argc, char **argv)
+{
+  if (argc < 3) {
+    Print(ModeText(Call(@"GetStatus", nil)[@"mode"]));
+    return;
+  }
+  NSString *m = [NSString stringWithUTF8String:argv[2]];
+  NSDictionary *names = @{ @"protect" : @"normal", @"normal" : @"normal", @"strict" : @"hard", @"hard" : @"hard",
+                           @"log" : @"log", @"off" : @"off" };
+  if (!names[m]) {
+    fprintf(stderr, "whitegatectl: the mode is off, log, protect or strict\n");
+    exit(2);
+  }
+  const BOOL fromRecord = argc > 3 && strcmp(argv[3], "--from-record") == 0;
+  Call(@"SetMode", @[ names[m], @(fromRecord) ]);
+  Print([NSString stringWithFormat:@"Now %@.", ModeText(names[m])]);
+}
+
 static void Status(void)
 {
   NSDictionary *o = Call(@"GetStatus", nil);
-  const BOOL off = [o[@"mode"] isEqual:@"off"];
-  Print([NSString stringWithFormat:@"WhiteGate %@: %@", o[@"version"], off ? @"off" : @"recording"]);
+  Print([NSString stringWithFormat:@"WhiteGate %@: %@", o[@"version"], ModeText(o[@"mode"])]);
   NSDictionary *u = o[@"usage"];
   if (u)
     Print([NSString stringWithFormat:@"  %@ connections followed; %.1f%% CPU, %@ of memory", u[@"flows"],
@@ -205,12 +234,12 @@ static void Outbound(int argc, char **argv)
     return;
   }
   NSDictionary *o = Call(@"GetOutbound", nil);
-  Print([o[@"on"] boolValue] ? @"Outbound rules: on" : @"Outbound rules: off");
+  Print([NSString stringWithFormat:@"Outbound: %@", [o[@"mode"] isEqual:@"hard"] ? @"strict" : [o[@"on"] boolValue] ? @"protect" : @"log only"]);
   if (o[@"problem"])
     Print([NSString stringWithFormat:@"  not working: %@", o[@"problem"]]);
   NSDictionary *apps = o[@"apps"];
   for (NSString *app in [[apps allKeys] sortedArrayUsingSelector:@selector(compare:)])
-    Print([NSString stringWithFormat:@"  %@ %@", Fit(app, 48), [apps[app] isEqual:@"allow"] ? @"may connect" : @"refused"]);
+    Print([NSString stringWithFormat:@"  %@ %@", Fit(app, 48), [apps[app] isEqual:@"allow"] ? @"may connect" : [apps[app] isEqual:@"lan"] ? @"the local network only" : @"refused"]);
   NSArray *qs = o[@"questions"];
   for (NSDictionary *q in qs)
     Print([NSString stringWithFormat:@"  waiting for an answer: %@ to %@ port %@", q[@"app"], q[@"host"] ?: q[@"ip"],
@@ -247,7 +276,8 @@ static void Usage(void)
                   "       whitegatectl on | off\n"
                   "       whitegatectl traffic [1h|24h|7d|30d] [apps|hosts] [--inside]\n"
                   "       whitegatectl inbound [on | off | PROGRAM any|lan|none [MINUTES]]\n"
-                  "       whitegatectl outbound [on | off | PROGRAM allow|deny|ask]\n"
+                  "       whitegatectl mode [off | log | protect | strict] [--from-record]\n"
+                  "       whitegatectl outbound [on | off | PROGRAM allow|lan|deny|ask]\n"
                   "       whitegatectl call METHOD [ARG...]\n");
   exit(2);
 }
@@ -268,6 +298,8 @@ int main(int argc, char **argv)
       Traffic(argc, argv);
     } else if (strcmp(cmd, "inbound") == 0) {
       Inbound(argc, argv);
+    } else if (strcmp(cmd, "mode") == 0) {
+      Mode(argc, argv);
     } else if (strcmp(cmd, "outbound") == 0) {
       Outbound(argc, argv);
     } else if (strcmp(cmd, "call") == 0 && argc >= 3) {

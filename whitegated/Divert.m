@@ -14,20 +14,30 @@
  * it: the program is still waiting for its connection, so the socket is
  * surely there. Then, by what was chosen for the program:
  *
- * - "allow": a rule for exactly this connection goes into whitegate/flows
+ * - "allow" (the Internet and the local network), or "lan" (the local
+ *   network only) and the other end is on it: a rule for exactly this
+ *   connection goes into whitegate/flows
  *   ("pass out quick ... keep state"), and the packet is put back. pf
  *   matches it to that rule and keeps state, so every later packet of the
  *   connection passes on the state, in the kernel.
- * - "deny": TCP, the same with "block return": pf answers the program
+ * - "deny", or "lan" to the Internet: TCP, the same with "block return":
+ *   pf answers the program
  *   with a reset. UDP, whitegated answers it itself, an ICMP "port
  *   unreachable" put in as if it came from the other end (pf's own does
  *   not reach a socket of this computer). Either way the program is told
  *   at once, instead of waiting for a timeout.
- * - nothing chosen yet: if WhiteGate's window is open to ask (AskOutbound,
- *   below), the packet is held (up to HOLD_SECS) while it asks, and the
- *   answer is kept for the program. With nobody to ask, it passes (and is
- *   recorded as not asked). Programs of the system (kind "system") pass
- *   unless chosen otherwise.
+ * - nothing chosen yet: as the mode says (WhiteGate's modes, as on Linux):
+ *   "normal" (Protect): if WhiteGate is running to ask (AskOutbound,
+ *   below), the packet is held while it asks, and the answer is kept for
+ *   the program; "Only this time" lets that process connect until it
+ *   ends, without keeping anything. No answer in HOLD_SECS, or nobody to
+ *   ask: refused, for as long as that process runs. "hard" (Strict):
+ *   refused, nothing asked. Programs of the system (kind "system") pass
+ *   unless chosen otherwise, in either.
+ *
+ * In "log" (Log only) nothing is diverted: connections are only recorded
+ * (Flows.m). Going from it to protecting, the apps in the record can be
+ * allowed as they were used (WGDivertAllowRecorded).
  *
  * A connection's rule is needed only until pf keeps its state, and pf
  * makes the state while the packet is put back (in the sendto): so
@@ -40,7 +50,7 @@
  * divert rules are loaded only while the socket is open, and taken out
  * when whitegated quits (PF.m). Kept in outbound.plist:
  *
- *   { on = YES; apps = { APP = allow | deny; }; } */
+ *   { mode = log | normal | hard; apps = { APP = allow | lan | deny; }; } */
 #import "WG.h"
 
 #include <errno.h>
@@ -52,6 +62,7 @@
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <sys/user.h>
+#include <signal.h>
 #include <unistd.h>
 
 #ifndef PF_DIVERT
@@ -60,7 +71,7 @@
 
 #define DIVERT_PORT 8668
 #define FLOWS_ANCHOR @"whitegate/flows"
-#define HOLD_SECS 30
+#define HOLD_SECS 120 /* WhiteGate refuses at 30 s; this, if it is gone meanwhile */
 #define ASKER_SECS 8 /* how long after its last AskOutbound a window counts as open */
 #define LOOK_TRIES 10
 #define LOOK_RETRY 0.05
@@ -85,7 +96,9 @@
 @end
 
 static int dfd = -1;
-static BOOL on;
+static NSString *mode;             /* log, normal or hard */
+#define on (![mode isEqual:@"log"])
+static NSMutableDictionary *thisRun; /* pid -> allow | deny: only this time, while it runs */
 static NSString *problem;
 static NSMutableDictionary *apps;   /* appID -> allow | deny */
 static NSMutableDictionary *held;   /* flow key -> WGHeld */
@@ -105,18 +118,26 @@ static NSString *Key(const WGTuple *t)
 
 static void Save(void)
 {
-  WGStateSave(@"outbound", @{ @"on" : @(on), @"apps" : apps });
+  WGStateSave(@"outbound", @{ @"mode" : mode, @"apps" : apps });
+}
+
+static BOOL Verdict(id v)
+{
+  return [v isEqual:@"allow"] || [v isEqual:@"lan"] || [v isEqual:@"deny"];
 }
 
 static void Load(void)
 {
   NSDictionary *o = WGStateLoad(@"outbound");
   apps = [NSMutableDictionary dictionary];
+  mode = @"log";
   if ([o isKindOfClass:[NSDictionary class]]) {
-    on = [o[@"on"] boolValue];
+    /* (0.5.0 before its modes kept on = YES | NO.) */
+    id m = o[@"mode"];
+    mode = [m isEqual:@"normal"] || [m isEqual:@"hard"] ? m : [o[@"on"] boolValue] ? @"normal" : @"log";
     NSDictionary *a = o[@"apps"];
     for (NSString *app in [a isKindOfClass:[NSDictionary class]] ? a : @{}) {
-      if ([a[app] isEqual:@"allow"] || [a[app] isEqual:@"deny"])
+      if (Verdict(a[app]))
         apps[app] = a[app];
     }
   }
@@ -458,7 +479,17 @@ static NSString *DNSQuery(WGHeld *h)
 /* What to do with h, its program known: allow, deny, or nil (ask). */
 static NSString *VerdictOf(WGHeld *h, NSString **why)
 {
+  NSString *once = thisRun[@(h->proc.pid)];
+  if (once) {
+    *why = [once isEqual:@"allow"] ? @"only this time" : @"refused while it runs";
+    return once;
+  }
   NSString *chosen = apps[h->proc.appID];
+  if ([chosen isEqual:@"lan"]) {
+    const BOOL lan = WGAddrIsLAN(h->t.family, h->t.remote);
+    *why = lan ? @"chosen: the local network" : @"chosen: the local network only";
+    return lan ? @"allow" : @"deny";
+  }
   if (chosen) {
     *why = @"chosen";
     return chosen;
@@ -467,9 +498,17 @@ static NSString *VerdictOf(WGHeld *h, NSString **why)
     *why = @"system";
     return @"allow";
   }
+  if ([mode isEqual:@"hard"]) {
+    *why = @"strict";
+    return @"deny";
+  }
   if (!AskerThere()) {
+    /* Refused while this process runs: asked about when it starts again
+     * with someone to ask. */
     *why = @"nobody to ask";
-    return @"allow";
+    if (h->proc.pid > 0)
+      thisRun[@(h->proc.pid)] = @"deny";
+    return @"deny";
   }
   return nil;
 }
@@ -485,8 +524,13 @@ static void Look(void)
     WGHeld *h = held[k];
     if (h->ask) {
       if (now - h->since > (int64_t)HOLD_SECS * 1000000) {
-        NSLog(@"outbound: no answer for %@: its packet dropped (asked again when it tries again)", h->proc.appID);
-        [held removeObjectForKey:k];
+        /* No answer: refused while the process runs, as WhiteGate does
+         * when its question times out. */
+        if (h->proc.pid > 0)
+          thisRun[@(h->proc.pid)] = @"deny";
+        [list addObject:h];
+        [verdicts addObject:@"deny"];
+        [whys addObject:@"no answer"];
       }
       continue;
     }
@@ -540,6 +584,10 @@ static void Look(void)
   /* Questions not answered. */
   if ([held count])
     Look();
+  /* "Only this time" ends with the process. */
+  for (NSNumber *pid in [thisRun allKeys])
+    if (kill([pid intValue], 0) != 0 && errno == ESRCH)
+      [thisRun removeObjectForKey:pid];
 }
 @end
 
@@ -649,6 +697,7 @@ void WGDivertInit(void)
   Load();
   held = [NSMutableDictionary dictionary];
   recent = [NSMutableArray array];
+  thisRun = [NSMutableDictionary dictionary];
   if (on)
     StartReading();
   tick = [NSTimer scheduledTimerWithTimeInterval:1 target:[WGHeld class] selector:@selector(tick:) userInfo:nil
@@ -666,11 +715,28 @@ void WGDivertStop(void)
 
 /* --- For Server.m --- */
 
-BOOL WGDivertSetOn(BOOL want)
+NSString *WGDivertMode(void)
 {
-  on = want;
+  return mode;
+}
+
+/* log, normal or hard; whether connections going out can be stopped
+ * (with divert sockets in the kernel), or need not be. */
+BOOL WGDivertSetMode(NSString *m)
+{
+  if (![m isEqual:@"normal"] && ![m isEqual:@"hard"])
+    m = @"log";
+  mode = m;
+  const BOOL want = on;
   Save();
+  NSLog(@"outbound: mode %@", mode);
   if (want) {
+    /* Strict now: what waits for an answer is refused as nothing is asked. */
+    if ([mode isEqual:@"hard"] && [held count]) {
+      for (WGHeld *h in [held allValues])
+        h->ask = 0;
+      Look();
+    }
     StartReading();
     WGPFApply();
   } else {
@@ -681,27 +747,70 @@ BOOL WGDivertSetOn(BOOL want)
   return !want || dfd >= 0;
 }
 
-/* allow, deny, or ask (forget the choice); the packets held for app go
- * as now chosen. */
+BOOL WGDivertSetOn(BOOL want)
+{
+  return WGDivertSetMode(want ? @"normal" : @"log");
+}
+
+/* Protecting from the record (Log only before): each app in it that
+ * nothing was chosen for may connect as it did, the Internet or the
+ * local network only. How many were allowed. */
+NSUInteger WGDivertAllowRecorded(void)
+{
+  NSMutableDictionary *seen = [NSMutableDictionary dictionary];
+  for (NSDictionary *e in WGStoreList()) {
+    NSString *app = e[@"app"];
+    if (![e[@"dir"] isEqual:@"out"] || ![app isKindOfClass:[NSString class]] || [app hasPrefix:@"("] ||
+        [e[@"kind"] isEqual:@"system"] || apps[app])
+      continue;
+    if (![e[@"lan"] boolValue] || !seen[app])
+      seen[app] = [e[@"lan"] boolValue] ? @"lan" : @"allow";
+  }
+  [apps addEntriesFromDictionary:seen];
+  Save();
+  NSLog(@"outbound: %lu apps of the record may connect as they did", (unsigned long)[seen count]);
+  return [seen count];
+}
+
+/* allow, lan, deny, or ask (the choice forgotten); or, for the processes
+ * of app waiting for an answer, once (allowed only this time: while they
+ * run, nothing kept) or deny-once (refused while they run: the question
+ * timed out). The packets held for app go as now chosen. */
 BOOL WGDivertSetRule(NSString *app, NSString *verdict, NSString **error)
 {
-  if (![verdict isEqual:@"allow"] && ![verdict isEqual:@"deny"] && ![verdict isEqual:@"ask"]) {
-    *error = @"the choice is allow, deny or ask";
+  const BOOL once = [verdict isEqual:@"once"] || [verdict isEqual:@"deny-once"];
+  if (!Verdict(verdict) && ![verdict isEqual:@"ask"] && !once) {
+    *error = @"the choice is allow, lan, deny or ask (or, answering, once or deny-once)";
     return NO;
   }
-  if ([verdict isEqual:@"ask"])
-    [apps removeObjectForKey:app];
-  else
-    apps[app] = verdict;
-  Save();
+  if (once) {
+    for (WGHeld *h in [held allValues])
+      if (h->proc && [h->proc.appID isEqual:app] && h->proc.pid > 0)
+        thisRun[@(h->proc.pid)] = [verdict isEqual:@"once"] ? @"allow" : @"deny";
+  } else {
+    if ([verdict isEqual:@"ask"])
+      [apps removeObjectForKey:app];
+    else
+      apps[app] = verdict;
+    Save();
+    /* A new choice wins over "only this time". */
+    for (WGHeld *h in [held allValues])
+      if (h->proc && [h->proc.appID isEqual:app])
+        [thisRun removeObjectForKey:@(h->proc.pid)];
+  }
   NSLog(@"outbound: %@ is %@", app, [verdict isEqual:@"ask"] ? @"asked about" : verdict);
+  if ([verdict isEqual:@"ask"])
+    return YES;
   NSMutableArray *list = [NSMutableArray array], *verdicts = [NSMutableArray array], *whys = [NSMutableArray array];
   for (WGHeld *h in [held allValues]) {
-    if (h->proc && [h->proc.appID isEqual:app] && ![verdict isEqual:@"ask"]) {
-      [list addObject:h];
-      [verdicts addObject:verdict];
-      [whys addObject:h->ask ? @"answered" : @"chosen"];
-    }
+    if (!h->proc || ![h->proc.appID isEqual:app])
+      continue;
+    NSString *why = nil, *v = VerdictOf(h, &why);
+    if (!v)
+      continue;
+    [list addObject:h];
+    [verdicts addObject:v];
+    [whys addObject:h->ask ? [@"answered: " stringByAppendingString:why] : why];
   }
   Decide(list, verdicts, whys);
   return YES;
@@ -744,10 +853,12 @@ NSDictionary *WGDivertState(void)
 {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
   o[@"on"] = @(on);
+  o[@"mode"] = mode;
   o[@"working"] = @(on && dfd >= 0 && !problem);
   if (problem)
     o[@"problem"] = problem;
   o[@"apps"] = [apps copy];
+  o[@"this_run"] = @([thisRun count]);
   o[@"questions"] = Questions();
   o[@"recent"] = [recent copy];
   return o;

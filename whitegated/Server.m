@@ -153,7 +153,8 @@ static NSArray *Sockets(BOOL listeners)
 static NSDictionary *Status(void)
 {
   NSMutableDictionary *o = [NSMutableDictionary dictionary];
-  o[@"mode"] = WGMode();
+  /* WhiteGate's mode: off, log, normal (protect) or hard (strict). */
+  o[@"mode"] = [WGMode() isEqual:@"off"] ? @"off" : WGDivertMode();
   o[@"since"] = @(started);
   o[@"names"] = @(WGDNSCount());
   o[@"version"] = @WG_VERSION;
@@ -188,7 +189,7 @@ static NSDictionary *Answer(NSDictionary *request, uid_t uid, int pid)
   static NSSet *changes;
   if (!changes)
     changes = [NSSet setWithObjects:@"ClearLog", @"SetEnabled", @"SetInbound", @"SetInboundRule", @"SaveNote",
-                                       @"SetOutbound", @"SetOutboundRule", nil];
+                                       @"SetOutbound", @"SetOutboundRule", @"SetMode", nil];
   if ([changes containsObject:m] && uid != 0 && !(WGAdministrator(uid) && TrustedProgram(pid)))
     return Error(@"NotAllowed", @"Only an administrator, in WhiteGate's own window or with sudo, can change WhiteGate.");
 
@@ -244,6 +245,27 @@ static NSDictionary *Answer(NSDictionary *request, uid_t uid, int pid)
     NSNumber *minutes = Arg(args, 2, [NSNumber class]);
     if (app && accept && WGPFSetRule(app, accept, (unsigned)MAX([minutes intValue], 0), &error))
       result = @YES;
+  } else if ([m isEqual:@"SetMode"]) {
+    /* (mode, fromRecord?): off, log, normal or hard; from Log only, the
+     * apps in the record may first connect as they did. */
+    NSString *mode = Arg(args, 0, [NSString class]);
+    NSNumber *fromRecord = Arg(args, 1, [NSNumber class]);
+    static NSSet *modes;
+    if (!modes)
+      modes = [NSSet setWithObjects:@"off", @"log", @"normal", @"hard", nil];
+    if ([modes containsObject:mode]) {
+      const BOOL protect = [mode isEqual:@"normal"] || [mode isEqual:@"hard"];
+      if (protect && [fromRecord boolValue])
+        WGDivertAllowRecorded();
+      WGSetMode([mode isEqual:@"off"] ? @"off" : @"log");
+      if (WGDivertSetMode(protect ? mode : @"log"))
+        result = @YES;
+      else {
+        error = WGDivertState()[@"problem"] ?: @"connections going out cannot be stopped here";
+        WGDivertSetMode(@"log"); /* only recording, as it is */
+      }
+      NSLog(@"mode %@ (uid %u)%@", mode, uid, result ? @"" : @": not possible here");
+    }
   } else if ([m isEqual:@"SetOutbound"]) {
     NSNumber *b = Arg(args, 0, [NSNumber class]);
     if (b) {

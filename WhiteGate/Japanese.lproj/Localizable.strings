@@ -362,8 +362,173 @@
 
 "on the Internet" = "インターネット上";
 
-"Allow" = "許可";
+"Allow" = "許可する";
 
-"Refuse" = "拒否";
+"Refuse" = "拒否する";
 
 "recording, and asking which programs may connect out" = "記録し、外へ接続するプログラムを確かめます";
+
+/* Question.m */
+"Connection check" = "通信の確認";
+
+/* Question.m */
+"%@ wants to look up" = "%@ が次の名前を調べようとしています";
+
+/* Question.m */
+"%@ wants to connect to" = "%@ が次の相手に接続しようとしています";
+
+/* Question.m */
+"IP address" = "IP アドレス";
+
+/* Question.m */
+"Use" = "用途";
+
+/* Question.m */
+"a name lookup" = "名前の問い合わせ";
+
+/* Question.m */
+"Path" = "パス";
+
+/* Question.m */
+"This app has not been allowed yet." = "このアプリはまだ許可されていません。";
+
+/* Question.m */
+"This program has not been allowed yet." = "このプログラムはまだ許可されていません。";
+
+/* Question.m */
+"Refused automatically in %d s." = "%d 秒後に自動的に拒否します。";
+
+/* Question.m */
+"Waiting for your answer (the program waits too)." = "答えを待っています（プログラムも待っています）。";
+
+/* Question.m */
+"What is this? Ask an AI…" = "これは何？ AI に聞く…";
+
+/* Question.m */
+"Only this time" = "今回だけ";
+
+/* Controller.m */
+"LAN only" = "LAN 内だけ";
+
+/* Controller.m */
+"No network" = "通信しない";
+
+/* Controller.m */
+"The system's" = "OS のもの";
+
+/* Controller.m */
+"Not set" = "未設定";
+
+/* Controller.m */
+"Allowed" = "許可";
+
+/* Controller.m */
+"May talk to:" = "通信の許可：";
+
+/* Controller.m */
+"Not set (the system's: allowed)" = "未設定（OS のものは許可）";
+
+/* Controller.m */
+"Not set yet (asks first)" = "未設定（使うときに確認）";
+
+/* Controller.m */
+"The Internet and the local network" = "インターネットと LAN";
+
+/* Controller.m */
+"The local network only" = "LAN 内だけ";
+
+/* Controller.m */
+"Nothing (blocked)" = "通信しない（ブロック）";
+
+/* Controller.m */
+"WhiteGate Window" = "WhiteGate のウインドウ";
+
+/* Controller.m */
+"Mode:" = "動作モード：";
+
+/* Controller.m */
+"Off" = "オフ";
+
+/* Controller.m */
+"Log only" = "記録だけ";
+
+/* Controller.m */
+"Protect (ask first)" = "保護（確認する）";
+
+/* Controller.m */
+"Strict" = "厳格";
+
+/* Controller.m */
+"Start protecting…" = "保護を始める…";
+
+/* Controller.m */
+"Recording since" = "記録の開始：";
+
+/* Controller.m */
+"WhiteGate is off: nothing is checked or recorded." = "WhiteGate はオフです。通信の確認も記録もしていません。";
+
+/* Controller.m */
+"Choose a mode to turn it on again." = "動作モードを選ぶと、またオンになります。";
+
+/* Controller.m */
+"Log mode: recording only, nothing is blocked. Use the computer as usual for a while." = "記録モード：通信は止めずに記録だけしています。しばらく、ふだんどおりに使ってください。";
+
+/* Controller.m */
+"Open the apps you use and check for software updates once. You can choose later what to allow." = "いつも使うアプリを開き、ソフトウェアの更新も一度行ってください。許可するものはあとから選べます。";
+
+/* Controller.m */
+"Strict: only what is allowed can connect. Nothing is asked." = "厳格モード：許可したもの以外は一切通信させません（確認もしません）。";
+
+/* Controller.m */
+"Allow a new app here before using it." = "新しいアプリを使うときは、先にここで許可してください。";
+
+/* Controller.m */
+"Protecting: anything not allowed is asked about before it connects." = "保護中：許可していない通信は、始まる前に確認します。";
+
+/* Controller.m */
+"Change what is allowed in Apps, System and Waiting for connections." = "許可の設定は「アプリ」「OS（システム）」「外からの受け付け」で変えられます。";
+
+/* Controller.m */
+"Connections going out cannot be stopped here." = "このコンピュータでは、外へ出ていく通信を止められません。";
+
+/* Controller.m */
+"OK" = "OK";
+
+/* Controller.m */
+"The setting couldn't be changed:" = "設定を変更できませんでした：";
+
+/* Controller.m */
+"Turn WhiteGate off?" = "WhiteGate をオフにしますか？";
+
+/* Controller.m */
+"Turn off" = "オフにする";
+
+/* Controller.m */
+"Every program can then connect anywhere, and nothing is recorded." = "オフにすると、どのプログラムもどこへでも通信できるようになり、記録もされません。";
+
+/* Controller.m */
+"Stop protecting and only record again?" = "保護をやめて、記録だけに戻しますか？";
+
+/* Controller.m */
+"Record only" = "記録だけに戻す";
+
+/* Controller.m */
+"Nothing will be blocked until protection is started again." = "保護を始め直すまで、通信は止めません。";
+
+/* Controller.m */
+"Start protecting with what was recorded?" = "記録をもとに保護を始めますか？";
+
+/* Controller.m */
+"Start" = "保護を始める";
+
+/* Controller.m */
+"The apps in the record may connect as they did: the Internet, or the local network only. A new app that tries to connect is asked about first." = "記録にあるアプリは、使ったとおりに許可します（インターネットか、LAN 内だけ）。記録にない新しいアプリが通信しようとすると、確認のダイアログを出します。";
+
+/* Controller.m */
+"The apps in the record may connect as they did: the Internet, or the local network only. A new app is refused until you allow it here." = "記録にあるアプリは、使ったとおりに許可します（インターネットか、LAN 内だけ）。記録にない新しいアプリは、ここで許可するまで通信できません。";
+
+/* Controller.m */
+"Open at Login" = "ログイン時に開く";
+
+/* Controller.m */
+"The apps in the record may connect as they did: the Internet, or the local network only. A new app that tries to connect is asked about first; WhiteGate opens at login from now on, to ask." = "記録にあるアプリは、使ったとおりに許可します（インターネットか、LAN 内だけ）。記録にない新しいアプリが通信しようとすると、確認のダイアログを出します。確認できるよう、これからは WhiteGate をログイン時に開きます。";
