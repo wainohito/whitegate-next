@@ -1,7 +1,7 @@
 {
   ApplicationName = "Olaireky";
   ApplicationDescription = "Which app sent and received how much, and with whom";
-  ApplicationRelease = "0.4.2";
+  ApplicationRelease = "0.5.0";
   Copyright = "Copyright (c) 2026 wainohito";
   Authors = ("wainohito");
   URL = "https://github.com/wainohito/whitegate-next";

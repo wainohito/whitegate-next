@@ -1,7 +1,10 @@
 #!/bin/sh
-# Builds WhiteGate's package for Gershwin (NextBSD):
-# whitegate-VERSION-gershwin.pkg, with whitegated, whitegatectl, WhiteGate.app,
-# Olaireky.app and WhiteGate's menu bar item.
+# Builds WhiteGate's package for NextBSD: whitegate-VERSION-FLAVOR.pkg, with
+# whitegated, whitegatectl, WhiteGate.app, Olaireky.app and WhiteGate's menu
+# bar item. FLAVOR is the system it is built on, and for:
+#   nextbsd-desktop  NextBSD Desktop (27.1 and later): GNUstep is NextBSD's
+#                    own (the NextBSD-gnustep package), sqlite3 is in base
+#   gershwin         the Gershwin desktop on NextBSD: sqlite3 from a package
 #
 #   sh package.sh [output folder]      (on NextBSD, from the repository)
 #
@@ -26,6 +29,19 @@ cd "$(dirname "$0")"
 TOP=$(pwd)
 OUT=${1:-$TOP}
 VERSION=$(cat VERSION)
+if pkg info -e NextBSD-gnustep; then
+  FLAVOR=nextbsd-desktop
+  SYSTEM="NextBSD Desktop"
+else
+  FLAVOR=gershwin
+  SYSTEM="Gershwin (NextBSD)"
+fi
+# sqlite3: the package's, where it is one; NextBSD Desktop has it in base.
+if pkg info -e sqlite3; then
+  DEPS="  sqlite3: { origin: \"$(pkg query %o sqlite3)\", version: \"$(pkg query %v sqlite3)\" },"
+else
+  DEPS=
+fi
 LIBEXEC=/usr/local/libexec/whitegate
 SHARE=/usr/local/share/whitegate
 WORK=$(mktemp -d /tmp/whitegate-pkg.XXXXXX)
@@ -50,10 +66,12 @@ version: "$VERSION"
 origin: local/whitegate
 comment: "WhiteGate: what programs connect to, how much they send, and who may connect from outside"
 desc: <<EOD
-WhiteGate for Gershwin (NextBSD): what this computer's programs connect to
+WhiteGate for $SYSTEM: what this computer's programs connect to
 (WhiteGate), how much they send and receive (Olaireky), and who may connect
-to it from outside (pf). Both are in /Local/Applications; WhiteGate is also
-in the menu bar.
+to it from outside (pf). With a kernel that has divert sockets (options
+IPDIVERT), it can also ask which programs may connect out, and keep the
+answer per program. Both are in /Local/Applications; WhiteGate is also in
+the menu bar.
 EOD
 maintainer: "wainohito@users.noreply.github.com"
 www: "https://github.com/wainohito/whitegate-next"
@@ -62,7 +80,7 @@ abi: "$(pkg config abi)"
 licenselogic: "single"
 licenses: [ "MIT" ]
 deps: {
-  sqlite3: { origin: "$(pkg query %o sqlite3)", version: "$(pkg query %v sqlite3)" },
+$DEPS
 }
 EOF
 cat >> $WORK/+MANIFEST <<'EOF'
@@ -144,5 +162,5 @@ mkdir -p "$OUT"
 # package's: pkg is not to look for them.
 pkg -o SHLIB_REQUIRE_IGNORE_GLOB='libgnustep-*,libobjc.so*,libBlocksRuntime.so*' \
   create -M $WORK/+MANIFEST -r $STAGE -p $WORK/plist -o "$OUT"
-mv "$OUT/whitegate-$VERSION.pkg" "$OUT/whitegate-$VERSION-gershwin.pkg"
-echo "$OUT/whitegate-$VERSION-gershwin.pkg"
+mv "$OUT/whitegate-$VERSION.pkg" "$OUT/whitegate-$VERSION-$FLAVOR.pkg"
+echo "$OUT/whitegate-$VERSION-$FLAVOR.pkg"
