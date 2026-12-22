@@ -12,28 +12,55 @@
 - **whitegated**：記録を取るサービス（launchd が root で起動します）。
 - **whitegatectl**：コマンドラインから（SSH でログインしているときなど）。
 
-外からの接続は、選んだプログラムだけを受け付けられます。外へ出ていく通信は、ふだんは記録するだけです。
+外からの接続は、選んだプログラムだけを受け付けられます。外へ出ていく通信は、カーネルに divert ソケットがあれば、アプリごとに許可・拒否できます（動作モード：オフ／記録だけ／保護／厳格）。
 
-### 外へ出ていく通信をプログラムごとに許可する
+### 動作モードと、外へ出ていく通信の許可
 
-カーネルに divert ソケット（`options IPDIVERT`、[nextbsd-kernel#475](https://github.com/nextbsd/nextbsd-kernel/issues/475)）があれば、外へ接続しようとするプログラムを、プログラムごとに許可・拒否できます。
+カーネルに divert ソケット（`options IPDIVERT`、[nextbsd-kernel#475](https://github.com/nextbsd/nextbsd-kernel/issues/475)）があれば、Linux 版の WhiteGate と同じように、外へ接続しようとするプログラムをアプリごとに許可・拒否できます。ウインドウの右上の「動作モード」で切り替えます。
 
-![Colloquy が irc.libera.chat を調べようとしていると WhiteGate が尋ねているところ](docs/outbound/ask.png)
+![WhiteGate のウインドウ：動作モードとアプリごとの許可](docs/outbound/window.png)
+
+| モード | どうなるか |
+|---|---|
+| **オフ** | 何もしません（記録もしません） |
+| **記録だけ** | 何も止めずに記録だけします。「保護を始める…」で、記録をもとに許可を作って保護に移ります |
+| **保護（確認する）** | 許可したものは通し、まだ決めていないアプリはたずねます |
+| **厳格** | 許可したもの以外は、たずねずに止めます |
+
+アプリごとの「通信の許可」は、アプリのタブで選べます：未設定（使うときに確認）／インターネットと LAN／LAN 内だけ／通信しない（ブロック）。OS のプログラム（uid 1000 未満のもの、サービス）は、選ばなければ許可されます。
+
+まだ決めていないアプリが通信しようとすると、確認の画面が出ます。
+
+![確認の画面](docs/outbound/question.png)
+
+- **許可する**／**拒否する**：答えはアプリごとに記録されます。
+- **今回だけ**：そのアプリが終わるまで通します。何も記録しません。
+- **これは何？ AI に聞く…**：何の通信か分からないときに。
+- 30 秒たっても答えないと、そのアプリが終わるまで自動的に拒否します。うっかり Enter キーを押しても通らないよう、初めは「拒否する」が選ばれています。
+
+![記録をもとに保護を始める](docs/outbound/start-protecting.png)
+
+Dock の WhiteGate の盾は、いまのモードの色になります（緑：保護、赤：厳格、黄：記録だけ、灰色：オフ）。
+
+![Dock のアイコンの色](docs/outbound/dock-icons.png)
+
+保護か厳格を選ぶと、WhiteGate はログイン時に開くようになります（表示 ▸ ログイン時に開く。`~/Library/LoginWindow/SessionApps` に足します）。ログイン時はウインドウを出さず、Dock のアイコンだけで待ち、たずねるときに確認の画面を出します。WhiteGate が動いていないとき（ログイン前など）は、まだ決めていないアプリは拒否されます。
 
 ```sh
-sudo whitegatectl outbound on                         # 有効にする
-sudo whitegatectl outbound /Local/Applications/Browser.app deny   # 拒否する
-sudo whitegatectl outbound /usr/bin/fetch allow       # 許可する
-sudo whitegatectl outbound /usr/bin/fetch ask         # 次に接続するとき尋ねる
+sudo whitegatectl mode protect                        # off、log、protect、strict
+sudo whitegatectl mode protect --from-record          # 記録をもとに保護を始める
+sudo whitegatectl outbound /usr/bin/fetch allow       # インターネットと LAN
+sudo whitegatectl outbound /usr/bin/fetch lan         # LAN 内だけ
+sudo whitegatectl outbound /usr/bin/fetch deny        # 通信しない
+sudo whitegatectl outbound /usr/bin/fetch ask         # 未設定に戻す
 whitegatectl outbound                                 # 決めたことと最近の判断
 ```
 
-- まだ決めていないプログラムが接続しようとすると、WhiteGate が「許可」「拒否」を尋ねます。答えはプログラムごとに記録されます。
-- WhiteGate が開いていないとき、まだ決めていないプログラムは許可されます（尋ねる相手がいないため）。システムのプログラム（uid 1000 未満のもの、サービス）は許可されます。
+- アプリが動かす補助プログラム（Software.app がアプリを入れるときの git-remote-http など）は、そのアプリのこととしてたずねます。
 - 拒否した TCP 接続はすぐ「接続を拒否されました」になり、UDP は ICMP の到達不能で知らされます。
 - 判断するのは各接続の最初のパケットだけです。そのあとは pf の状態として流れ、whitegated は通りません。
 
-このカーネルに divert ソケットがないときは、`whitegatectl outbound` がそう表示し、通信には何もしません。
+カーネルに divert ソケットがないときは、保護と厳格は選べず（そう表示します）、記録だけで動きます。
 
 ### 入れ方
 
@@ -90,28 +117,55 @@ Network visibility tools for [Gershwin](https://github.com/gershwin-desktop) (Ne
 - **whitegated**: the service that keeps the record (launchd starts it as root).
 - **whitegatectl**: the same from the command line (over SSH, say).
 
-Connections coming in can be limited to the programs you choose. Connections going out are recorded, and normally not stopped.
+Connections coming in can be limited to the programs you choose. Connections going out can be allowed or refused per app, with divert sockets in the kernel (the modes: off, log only, protect, strict).
 
-### Choosing which programs may connect out
+### Modes, and which programs may connect out
 
-With a kernel that has divert sockets (`options IPDIVERT`, [nextbsd-kernel#475](https://github.com/nextbsd/nextbsd-kernel/issues/475)), WhiteGate can allow or refuse connections going out, per program.
+With a kernel that has divert sockets (`options IPDIVERT`, [nextbsd-kernel#475](https://github.com/nextbsd/nextbsd-kernel/issues/475)), WhiteGate allows or refuses connections going out, per app, as WhiteGate on Linux does. The mode is at the top right of the window.
 
-![WhiteGate asking whether Colloquy may look up irc.libera.chat](docs/outbound/ask.png)
+![WhiteGate's window: the modes, and what each app may do](docs/outbound/window.png)
+
+| Mode | What happens |
+|---|---|
+| **Off** | Nothing (nothing recorded either) |
+| **Log only** | Connections are recorded, none stopped. Start protecting... allows what the record shows, and protects from then on |
+| **Protect (ask first)** | What is allowed connects; an app not chosen yet is asked about |
+| **Strict** | Only what is allowed connects; nothing is asked |
+
+In the Apps tab each app may be set to: Not set yet (asks first), The Internet and the local network, The local network only, or Nothing (blocked). The system's programs (uid below 1000, services) are allowed unless chosen otherwise.
+
+When an app not chosen yet tries to connect, WhiteGate asks:
+
+![The question](docs/outbound/question.png)
+
+- **Allow** / **Refuse**: kept for the app.
+- **Only this time**: allowed until the app quits; nothing kept.
+- **What is this? Ask an AI...**: when you don't know what it is.
+- Not answered in 30 seconds, the app is refused until it quits. Refuse is the default button, so Return lets nothing through.
+
+![Starting to protect from the record](docs/outbound/start-protecting.png)
+
+WhiteGate's shield in the Dock takes the colour of the mode (green: protect, red: strict, amber: log only, grey: off).
+
+![The Dock icon in each mode](docs/outbound/dock-icons.png)
+
+Choosing Protect or Strict makes WhiteGate open at login (View > Open at Login, which adds it to `~/Library/LoginWindow/SessionApps`). Opened at login it shows no window, only its Dock icon, until it has something to ask. While WhiteGate is not running (before login, say), an app not chosen yet is refused.
 
 ```sh
-sudo whitegatectl outbound on                         # turn it on
-sudo whitegatectl outbound /Local/Applications/Browser.app deny   # refuse
-sudo whitegatectl outbound /usr/bin/fetch allow       # allow
-sudo whitegatectl outbound /usr/bin/fetch ask         # ask the next time
+sudo whitegatectl mode protect                        # off, log, protect or strict
+sudo whitegatectl mode protect --from-record          # start protecting from the record
+sudo whitegatectl outbound /usr/bin/fetch allow       # the Internet and the local network
+sudo whitegatectl outbound /usr/bin/fetch lan         # the local network only
+sudo whitegatectl outbound /usr/bin/fetch deny        # nothing
+sudo whitegatectl outbound /usr/bin/fetch ask         # not set again
 whitegatectl outbound                                 # the choices, and what was decided last
 ```
 
-- When a program not chosen yet tries to connect, WhiteGate asks: Allow or Refuse. The answer is kept for that program.
-- While WhiteGate is not open, a program not chosen yet is allowed (there is nobody to ask). The system's programs (uid below 1000, services) are allowed.
+- A helper an app starts (git-remote-http, when Software.app installs an app) is asked about as that app.
 - A refused TCP connection fails at once with "Connection refused"; a refused UDP one is told by an ICMP unreachable.
 - Only the first packet of each connection is decided. The rest go through pf as its state, not through whitegated.
 
-When the kernel has no divert sockets, `whitegatectl outbound` says so, and nothing is done to the traffic.
+Without divert sockets in the kernel, Protect and Strict cannot be chosen (WhiteGate says why), and WhiteGate records only.
 
 ### Installing
 
